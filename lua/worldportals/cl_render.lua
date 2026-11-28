@@ -54,7 +54,9 @@ wp._renderView = {
     drawmonitors = false,
     drawviewmodel = false,
     bloomtone = true,
-    viewid = 1, -- VIEW_3DSKY value; the enum isn't a Lua global at runtime, so the literal
+    -- VIEW_3DSKY (not available as a Lua global). Rendering as the skybox view skips the HUD and
+    -- post-processing, and viewid 0 lets sun glare and halos from the portal view leak into the main view.
+    viewid = 1,
     zfar = nil,
 }
 
@@ -684,6 +686,7 @@ function WorldPortals_RenderView(view)
 end
 
 render.RenderView = WorldPortals_RenderView
+-- Set again once every addon has loaded, in case another addon replaced it after us.
 hook.Add("InitPostEntity", "WorldPortals_RenderView", function()
     render.RenderView = WorldPortals_RenderView
 end)
@@ -797,6 +800,7 @@ function wp.renderportals( plyOrigin, plyAngle, width, height, fov, depth, paren
     -- The portal whose view we're rendering right now (nil for the player's own
     -- view). A consumer reads it to tell which portal the current render is for -
     -- e.g. an interior hiding its own portals while we render the view through its door.
+    -- wp.drawingent isn't set yet at this point, so a wp-shouldrender hook reads this instead.
     local oldRenderParent = wp.renderparent
     wp.renderparent = parentPortal
 
@@ -920,6 +924,9 @@ function wp.renderportals( plyOrigin, plyAngle, width, height, fov, depth, paren
 
             local exitPortal = portal:GetExit()
             if IsValid(exitPortal) then
+                -- depth is 1 for a portal seen directly, higher when seen through another portal. A hook
+                -- that saves and restores global render state skips depth > 1, or the inner render
+                -- overwrites what the outer one saved.
                 hook.Call( "wp-prerender", GAMEMODE, portal, exitPortal, plyOrigin, depth )
                 render.PushRenderTarget( texture )
                     render.Clear( 0, 0, 0, 255, true, true )
@@ -1009,6 +1016,9 @@ function wp.renderportals( plyOrigin, plyAngle, width, height, fov, depth, paren
                     local clipD = efx * (exit_pos.x - efx * 0.5)
                                 + efy * (exit_pos.y - efy * 0.5)
                                 + efz * (exit_pos.z - efz * 0.5)
+                    -- Known limit: with the exit at a waterline, the engine draws the water's reflection with a
+                    -- mirrored camera while this clip is still on, garbling it. Lua can't turn the clip off for
+                    -- just that pass.
                     render.PushCustomClipPlane( exit_forward, clipD )
                         -- render.RenderView is our own ViewData?-typed override; rv is the reused ViewData struct.
                         render.RenderView( rv )
@@ -1082,7 +1092,9 @@ hook.Add( "PreDrawHalos", "WorldPortals_Render", function()
 end )
 
 -- The exit-view clip plane would otherwise slice the 3D skybox (the engine draws it small-scale
--- near the sky_camera), so drop clipping for the skybox draw only. Water reflections of the 3D
+-- near the sky_camera), so drop clipping for the skybox draw only. Use these skybox hooks, not
+-- the bDrawingSkybox argument other render hooks get: with our viewid the engine sets it for the
+-- normal world draw too, and the world would lose its clip. Water reflections of the 3D
 -- skybox can be missing at certain positions / angles due to an engine bug:
 -- https://github.com/Facepunch/garrysmod-issues/issues/6536
 local skyClipSaved

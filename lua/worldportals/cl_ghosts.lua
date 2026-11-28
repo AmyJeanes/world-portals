@@ -64,7 +64,7 @@ local function isCandidate(ent)
         return false
     end
     if not isGhostableBody(ent) then return false end
-    if ent:GetNoDraw() then return false end
+    if ent:GetNoDraw() then return false end -- else its ghost would still draw at the exit
     return true
 end
 
@@ -795,7 +795,8 @@ local function wouldTeleport(portal, ent)
     return hook.Call("wp-shouldtp", GAMEMODE, portal, ent) ~= false
 end
 
--- Ghost-only consumer veto (companion to wp-shouldtp).
+-- Lets a consumer stop an entity being ghosted without stopping it teleporting (that's wp-shouldtp).
+-- Runs on the client, so the hook must be able to answer there.
 ---@param portal linked_portal_door
 ---@param ent Entity
 local function wouldGhost(portal, ent)

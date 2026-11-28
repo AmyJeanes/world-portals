@@ -128,6 +128,7 @@ end
 
 -- The solids a transiting prop may phase, from the wp-nocollide hook - a consumer's
 -- structure isn't always engine-parented to the portal, so we can't discover it.
+-- Anything the hook leaves out stays solid, so a missed entity makes the prop stick rather than fall through.
 ---@param portal linked_portal_door
 ---@param ent Entity
 local function gatherPhaseSolids(portal, ent)
@@ -190,6 +191,7 @@ function wp.ArmNoCollide(portal, ent)
     ---@type Entity[]
     local cons = {}
     for _, s in ipairs(gatherPhaseSolids(portal, ent)) do
+        -- The last true turns collision back on when this is removed; without it the two never collide again.
         local c = constraint.NoCollide(ent, s, 0, 0, true)
         if IsValid(c) then
             cons[#cons + 1] = c

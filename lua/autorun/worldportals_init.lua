@@ -17,6 +17,7 @@ function wp.LoadFolder( folder, noprefix )
             end
             include( path )
         else
+            -- A file without an sh_, sv_ or cl_ prefix is silently skipped.
             local sep = string.find( name, "_" )
             local prefix = sep and string.sub( name, 1, sep - 1 ) or ""
             if SERVER then

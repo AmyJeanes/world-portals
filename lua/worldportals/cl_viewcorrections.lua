@@ -48,6 +48,8 @@ local function getPredictDelta(ply)
         end
     end
     wp.predictSanityFailed = nil
+    -- From the live network position, not the saved predictedPos, which would freeze the view while the
+    -- player keeps walking.
     local delta = netPos - ply:GetPos()
     local dist = delta:Length()
     -- NetworkOrigin updates once per server tick while GetPos updates every frame.

@@ -73,6 +73,8 @@ function ENT:SetupBounds(w, h, t)
     local height = h or self:GetHeight()
     local thickness = t or self:GetThickness()
 
+    -- How the portal looks. GetPos is where things cross and where the view through it is measured
+    -- from: moving it shifts both, and a pair's shifts add up, so change the look here instead.
     self.RenderMin = Vector(-(5 + thickness), -width / 2, -height / 2)
     self.RenderMax = Vector(- 5             ,  width / 2,  height / 2)
     self.RenderQuads = {

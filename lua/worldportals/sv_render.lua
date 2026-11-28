@@ -1,6 +1,6 @@
 -- Render
 
--- Add exit portal visleafs to server's potentially visible set
+-- Also send the client what's around the exit portal; otherwise the view through the portal shows nothing there.
 hook.Add( "SetupPlayerVisibility", "WorldPortals_AddPVS", function( ply, ent )
     for _, portal in ipairs( wp.portals ) do
         if ply:TestPVS( portal:GetPos() ) then

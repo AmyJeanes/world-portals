@@ -8,6 +8,7 @@ wp.portals = wp.portals or {}
 ---@type table<linked_portal_door, boolean>
 local registered = {}
 
+-- Builds a fresh list rather than editing the old one, so code still looping over the old list isn't disturbed.
 local function rebuild()
     ---@type linked_portal_door[]
     local list = {}

@@ -290,7 +290,8 @@ function ENT:Touch( ent )
     local exit = self:GetExit()
     if not IsValid(exit) then return end
 
-    -- Stop a group member bouncing straight back into the portal it just came out of.
+    -- Stop a group member bouncing straight back into the portal it just came out of. Only that exit
+    -- is blocked, not every portal, so a vertical loop back into the entry still works.
     if ent.wpGroupTpAt and ent.wpGroupTpExit == self
         and CurTime() - ent.wpGroupTpAt < TP_REFIRE_COOLDOWN then return end
 
@@ -361,6 +362,8 @@ function ENT:Touch( ent )
     if not inFace( self, span.centre ) then return end
     if span.centreDist > span.halfDepth * (1 - 2 * cvTpFraction:GetFloat()) then return end
 
+    -- Move every member in this same tick: physics solves constraints after Lua runs, so it never sees
+    -- a half-moved contraption to pull apart.
     for _, m in ipairs( group ) do
         applyTeleport( m, self, exit )
         m.wpGroupTpAt = CurTime()

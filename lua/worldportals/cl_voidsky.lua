@@ -5,6 +5,9 @@
 -- quads of the map's sky textures) for any out-of-bounds view, plus, on maps with a 3D skybox, the
 -- sky_camera's parallax scenery rendered to an RT by wp.RenderVoidSky3D and drawn as the far-plane
 -- backdrop. cl_render's renderportals triggers the 3D pre-pass; the composite hooks here paint it.
+-- Known limits: a 3D skybox with a lot of geometry (a whole city) is expensive to redraw. And when the
+-- exit camera is inside a wall or outside the map, the engine draws the real world almost black; only
+-- the sky is fixed here.
 
 -- Dev aid (WorldPortals_VoidSkyDebug below): paints the reconstruction over the normal view anywhere.
 local dbgVoidSky = CreateClientConVar( "worldportals_debug_voidsky", "0", true, false )

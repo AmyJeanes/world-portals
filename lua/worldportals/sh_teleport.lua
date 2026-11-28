@@ -20,6 +20,7 @@ local function predictPlayerTeleport(ply, mv, cmd)
     if not ply:Alive() then return end
 
     local velocity = mv:GetVelocity()
+    -- Known gap: crossings are only checked while moving, so a player standing still on a floor portal stays put.
     if velocity:LengthSqr() < 1 then return end
 
     -- sinceTp > 0 excludes the teleport tick's own resims (CurTime is the tick time).
@@ -93,6 +94,7 @@ local function predictPlayerTeleport(ply, mv, cmd)
         local eyeInFace    = le.y >= mins.y and le.y <= maxs.y and le.z >= mins.z and le.z <= maxs.z
         if not (centerInFace or eyeInFace) then goto cont end
 
+        -- This runs on both client and server, so a consumer adds its wp-shouldtp hook on both; the server's answer wins.
         if hook.Call("wp-shouldtp", GAMEMODE, portal, ply) == false then goto cont end
 
         -- Capture pre-teleport state for the debug HUD before any mutation.
@@ -129,6 +131,9 @@ local function predictPlayerTeleport(ply, mv, cmd)
         -- no-ops). Client + first-time only: a server write or a resim re-write
         -- both snap back mouse moved during the window. SP runs no client
         -- prediction, so there the server write is the only path.
+        -- Known limit: at high ping the client and server can teleport on different ticks, rotating the view
+        -- twice. Guessing the unrotated angle misfires near the exit, and not rotating the eye angles at all
+        -- would break aiming for every addon.
         if (CLIENT and IsFirstTimePredicted()) or (SERVER and game.SinglePlayer()) then
             ply:SetEyeAngles(clampedAng)
         end
@@ -313,6 +318,8 @@ function WorldPortals_TraceLine(data)
     return trace
 end
 
+-- This replaces util.TraceLine for every addon, so a bug here breaks all of their traces. It's set
+-- again once every addon has loaded, in case another addon replaced it after us.
 util.TraceLine = WorldPortals_TraceLine
 hook.Add("InitPostEntity", "WorldPortals_TraceLine", function()
     util.TraceLine = WorldPortals_TraceLine

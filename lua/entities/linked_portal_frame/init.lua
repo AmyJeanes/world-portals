@@ -7,7 +7,8 @@ include("shared.lua")
 -- single-tick warp can't be swept). Mirrors ComputeShadowControl's teleportdistance.
 local SHADOW_TELEPORT_DIST = 128
 
--- Debris hits ordinary props but never a player's physics shadow, which would snap them back out.
+-- Debris only collides with ordinary props, so the frame guides props through while players and NPCs
+-- pass it. Not INTERACTIVE_DEBRIS: in GMod that one also hits players and shoves them out of the doorway.
 local FRAME_GROUP = COLLISION_GROUP_DEBRIS
 
 -- Eight corners of an axis-aligned box in this entity's local space.
@@ -47,6 +48,8 @@ function ENT:BuildFrame(width, height, thickness)
         meshes[#meshes + 1] = boxVerts(s[1], s[2], s[3], s[4], s[5], s[6])
     end
 
+    -- With no model and no EnableCustomCollisions, traces (movement, NPC pathing, bullets, use) go
+    -- straight through the frame; custom collisions would run Lua for every trace that touches it.
     self:SetSolid(SOLID_VPHYSICS)
     self:PhysicsInitMultiConvex(meshes)
     self:SetCollisionGroup(FRAME_GROUP)
@@ -63,8 +66,8 @@ function ENT:BuildFrame(width, height, thickness)
     self:SetMoveType(MOVETYPE_NONE)
     self.PendingShadow = true
 
-    -- Re-add the frame<->parent no-collide: a rebuild recreates the physobj and orphans
-    -- the old pair, and the pair fires its disable only once.
+    -- Re-add the frame<->parent no-collide: rebuilding replaces the physics object, and the old
+    -- no-collide still looks valid but no longer applies, so it's removed and made again here.
     if self.ParentNoCollides then
         for _, c in pairs(self.ParentNoCollides) do
             if IsValid(c) then c:Remove() end
@@ -111,7 +114,8 @@ function ENT:Think()
         self:SetAngles(ang)
     end
     -- Sweep the shadow hull toward the portal so a moving portal pushes props
-    -- along with it; snap instead for a single-tick warp (SHADOW_TELEPORT_DIST).
+    -- along with it (a frame simply moved with SetPos would fling them); snap
+    -- instead for a single-tick warp (SHADOW_TELEPORT_DIST).
     -- The drift check sweeps while it catches up, leaves it free once converged.
     local phys = self:GetPhysicsObject()
     if IsValid(phys) then
