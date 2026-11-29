@@ -208,6 +208,7 @@ local function cachePortalScalars(p)
     t.WPExitFwdX, t.WPExitFwdY, t.WPExitFwdZ = fwd.x, fwd.y, fwd.z
     t.WPExitRtX, t.WPExitRtY, t.WPExitRtZ = rt.x, rt.y, rt.z
     t.WPExitUpX, t.WPExitUpY, t.WPExitUpZ = up.x, up.y, up.z
+    t.WPHalfW, t.WPHalfH = p:GetWidth() * 0.5, p:GetHeight() * 0.5
     t.WPCacheFrame = frame
     return t
 end
@@ -295,7 +296,7 @@ function wp.TransformPortalAngle( angle, portal, exit_portal, out )
     return w_angle
 end
 
---Returns the first portal hit starting from a source position and given the direction of the vector
+--Returns the first portal whose opening the ray passes through, starting from a source position and given the direction of the vector
 ---@api
 ---@param source Vector
 ---@param direction Vector
@@ -303,37 +304,48 @@ end
 function wp.GetFirstPortalHit(source, direction)
     -- Runs inside the util.TraceLine override - every trace in the game pays
     -- whatever this allocates, so keep it lean.
-    local bestEnt, bestDist, bestT
+    local sx, sy, sz = source:Unpack()
+    local dx, dy, dz = direction:Unpack()
+    local bestEnt, bestT
     for _, v in ipairs(wp.portals) do
         if v.GetExit and IsValid(v:GetExit()) then
-            local fwd = v:GetForward()
-            local dot = direction:Dot(fwd)
+            local p = cachePortalScalars(v)
+            local fx, fy, fz = p.WPFwdX, p.WPFwdY, p.WPFwdZ
+            -- Below zero when the ray points at the portal's front, so portals it is moving away from are skipped
+            local dot = dx * fx + dy * fy + dz * fz
             if dot < 0 then
-                local pos = v:GetPos()
-                local t = ((pos.x - source.x) * fwd.x
-                    + (pos.y - source.y) * fwd.y
-                    + (pos.z - source.z) * fwd.z) / dot
-                if t >= 0 then
-                    local dist = source:Distance(pos)
-                    if bestDist == nil or dist <= bestDist then
-                        bestEnt, bestDist, bestT = v, dist, t
+                -- How far the ray travels before it reaches the portal's flat surface, imagined stretching forever
+                -- in every direction. Coming in at an angle takes longer than coming straight in. Below zero means
+                -- the portal is behind where the ray starts.
+                local rx, ry, rz = p.WPPosX - sx, p.WPPosY - sy, p.WPPosZ - sz
+                local t = (rx * fx + ry * fy + rz * fz) / dot
+                if t >= 0 and (bestT == nil or t < bestT) then
+                    -- The spot where the ray reaches that surface, measured from the portal's centre. It only counts
+                    -- if the spot is inside the actual opening (not too far to either side, or up or down). Otherwise
+                    -- a portal whose surface the ray crosses first but misses would block the one it goes through.
+                    local cx, cy, cz = dx * t - rx, dy * t - ry, dz * t - rz
+                    if math.abs(cx * p.WPRtX + cy * p.WPRtY + cz * p.WPRtZ) < p.WPHalfW
+                        and math.abs(cx * p.WPUpX + cy * p.WPUpY + cz * p.WPUpZ) < p.WPHalfH then
+                        bestEnt, bestT = v, t
                     end
                 end
             end
         end
     end
 
-    local hitPos
+    local hitPos, dist
     if bestEnt then
         hitPos = Vector(source.x + direction.x * bestT,
             source.y + direction.y * bestT,
             source.z + direction.z * bestT)
+        dist = source:Distance(hitPos)
     else
         hitPos = Vector(0, 0, 0)
+        dist = 0
     end
     return {
         Entity = bestEnt,
-        Distance = bestDist or 0,
+        Distance = dist,
         HitPos = hitPos
     }
 end

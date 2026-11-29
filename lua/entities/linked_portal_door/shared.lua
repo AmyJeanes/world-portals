@@ -31,6 +31,8 @@
 ---@field WPExitUpX number
 ---@field WPExitUpY number
 ---@field WPExitUpZ number
+---@field WPHalfW number
+---@field WPHalfH number
 ---@field WPCacheFrame number
 ---@field WPSortKey number
 ---@field WPDepth1ChainKey string

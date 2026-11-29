@@ -235,11 +235,7 @@ hook.Add("EntityFireBullets", "WorldPortals_Bullets", function(ent,data)
     local portalEnt = portal.Entity
 
     if IsValid(portalEnt) and portalReached(portalEnt, portal.Distance, trace) then
-        local localHitPos = portalEnt:WorldToLocal(portal.HitPos)
-        local mins, maxs = portalEnt:GetCollisionBounds()
-        if localHitPos.y > mins.y and localHitPos.y < maxs.y
-        and localHitPos.z > mins.z and localHitPos.z < maxs.z
-        and hook.Run("wp-trace", portalEnt)~=false then
+        if hook.Run("wp-trace", portalEnt)~=false then
             data.Src=wp.TransformPortalPos( portal.HitPos, portalEnt, portalEnt:GetExit() )
             data.Dir=wp.TransformPortalAngle( dir:Angle(), portalEnt, portalEnt:GetExit() ):Forward()
 
@@ -269,12 +265,7 @@ function WorldPortals_TraceLine(data)
     local portalEnt = portal.Entity
 
     if IsValid(portalEnt) and portalReached(portalEnt, portal.Distance, trace) then
-        local localHitPos = portalEnt:WorldToLocal(portal.HitPos)
-        local mins, maxs = portalEnt:GetCollisionBounds()
-
-        if localHitPos.y > mins.y and localHitPos.y < maxs.y
-        and localHitPos.z > mins.z and localHitPos.z < maxs.z
-        and hook.Run("wp-trace", portalEnt)~=false then
+        if hook.Run("wp-trace", portalEnt)~=false then
             local dir = wp.TransformPortalAngle( trace.Normal:Angle(), portalEnt, portalEnt:GetExit() ):Forward()
             local startPos = wp.TransformPortalPos( portal.HitPos, portalEnt, portalEnt:GetExit() )
 
