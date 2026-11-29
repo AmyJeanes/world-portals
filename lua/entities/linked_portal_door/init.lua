@@ -91,13 +91,28 @@ end
 ---@param ent Entity
 ---@param portal linked_portal_door
 ---@param exit linked_portal_door
-local function applyTeleport( ent, portal, exit )
+---@param standoff number? land at least this far in front of the exit
+---@param from Vector? where to teleport from, instead of the entity's own position
+local function applyTeleport( ent, portal, exit, standoff, from )
     -- Touch runs after physics has moved a parented portal this tick, past a pose cached earlier in it
     wp.InvalidatePortalCache( portal )
     wp.InvalidatePortalCache( exit )
-    local new_pos = wp.TransformPortalPos( ent:GetPos(), portal, exit )
+    local new_pos = wp.TransformPortalPos( from or ent:GetPos(), portal, exit )
+    if standoff then
+        -- Push it out along the way the exit faces, so this works for floor, ceiling and offset exits too
+        local e = wp.CachePortalScalars( exit )
+        local fx, fy, fz = e.WPExitFwdX, e.WPExitFwdY, e.WPExitFwdZ
+        local depth = (new_pos.x - e.WPPosX - e.WPEPOffX) * fx + (new_pos.y - e.WPPosY - e.WPEPOffY) * fy
+            + (new_pos.z - e.WPPosZ - e.WPEPOffZ) * fz
+        if depth < standoff then
+            local push = standoff - depth
+            new_pos:SetUnpacked( new_pos.x + fx * push, new_pos.y + fy * push, new_pos.z + fz * push )
+        end
+    end
     local new_velocity = wp.TransformPortalVector( wp.MoverVelocity( ent ), portal, exit )
     local new_angle = wp.TransformPortalAngle( ent:GetAngles(), portal, exit )
+    -- NPCs only turn left or right, or a tilted portal pair would tip them over
+    if ent:IsNPC() then new_angle = Angle( 0, new_angle.yaw, 0 ) end
 
     ---@type table<integer, {pos: Vector, ang: Angle}>?
     local store
@@ -157,6 +172,27 @@ local function applyTeleport( ent, portal, exit )
         net.WriteVector(new_pos)
         net.WriteAngle(new_angle)
     net.Broadcast()
+end
+
+-- Far enough out to clear the edge of the exit's doorway
+local WALK_THROUGH_STANDOFF = 16
+
+-- Teleports an entity through straight away. For things moved by setting their position, like an escorted
+-- NPC, which never set off the portal's Touch. They land a step in front of the exit, as they have no speed
+-- to carry them clear and there may be no floor right at the portal.
+---@param ent Entity
+---@return boolean
+function ENT:TeleportEntityThrough( ent )
+    if not self:GetOpen() or not self:GetEnableTeleport() then return false end
+    local exit = self:GetExit()
+    if not IsValid( exit ) then return false end
+    if hook.Run( "wp-shouldtp", self, ent ) == false then return false end
+    -- Count it as inside the doorway's width, or something stuck just beside the doorway would land beside the exit
+    local l = self:WorldToLocal( ent:GetPos() )
+    local hw = self:GetWidth() * 0.5
+    l.y = math.Clamp( l.y, -hw, hw )
+    applyTeleport( ent, self, exit, WALK_THROUGH_STANDOFF, self:LocalToWorld( l ) )
+    return true
 end
 
 -- Is a world point within the portal's opening (its y/z face)? The Touch trigger covers
