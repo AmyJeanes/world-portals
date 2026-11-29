@@ -462,6 +462,16 @@ function wp.shouldrender( portal, camOrigin, camAngle, camFOV )
     local planeY = ppy + pfy * planeOffset
     local planeZ = ppz + pfz * planeOffset
     local behind = pfx * (camOrigin.x - planeX) + pfy * (camOrigin.y - planeY) + pfz * (camOrigin.z - planeZ) < 0
+    -- A recessed tunnel's walls show only through the opening or from inside; the rectangle test
+    -- assumes the default opening, hence no custom model.
+    if not behind and thickness > 0 and renderDepth <= 1 and portal:GetInverted() and portal:GetCustomModel() == "" then
+        local rx, ry, rz = camOrigin.x - ppx, camOrigin.y - ppy, camOrigin.z - ppz
+        if rx * pfx + ry * pfy + rz * pfz < wp.PortalFaceOffset( portal ) then
+            local ly = rx * portal.WPRtX + ry * portal.WPRtY + rz * portal.WPRtZ
+            local lz = rx * portal.WPUpX + ry * portal.WPUpY + rz * portal.WPUpZ
+            behind = math.abs(ly) > portal.WPHalfW or math.abs(lz) > portal.WPHalfH
+        end
+    end
     if behind then
         frameShouldRenderCache[cacheKey] = 0
         return false
@@ -724,6 +734,12 @@ function wp.renderportals( plyOrigin, plyAngle, width, height, fov, depth, paren
         local poly, cumulativePoly
         local chainKey = getChainKey(depth, plyOrigin, portal)
         local renderable = wp.shouldrender(portal, plyOrigin, plyAngle, fov) and true or false
+
+        -- The portal this sub-view looks out of can only re-render a view back at us, the self-render
+        -- that leaks shadow textures under the exit clip plane. First bounce only; deeper may re-see it.
+        if depth == 2 and parentPortal and portal == parentPortal:GetExit() then
+            renderable = false
+        end
 
         if renderable and not frameRenderedChains[chainKey] then
             local clipped = false
