@@ -242,6 +242,27 @@ function wp.TransformPortalPosUnpacked(x, y, z, portal, exit_portal)
 end
 local transformPortalPosUnpacked = wp.TransformPortalPosUnpacked
 
+-- The reverse of TransformPortalPosUnpacked: where a point has to be at `portal` to come out at x, y, z.
+-- Sending the point back through the other way isn't the same once a portal has an exit offset.
+---@param x number
+---@param y number
+---@param z number
+---@param portal linked_portal_door
+---@param exit_portal linked_portal_door
+---@return number x
+---@return number y
+---@return number z
+function wp.UntransformPortalPosUnpacked(x, y, z, portal, exit_portal)
+    local p, e = cachePortalScalars(portal), cachePortalScalars(exit_portal)
+    local rx, ry, rz = x - e.WPPosX - e.WPEPOffX, y - e.WPPosY - e.WPEPOffY, z - e.WPPosZ - e.WPEPOffZ
+    local lx = rx * e.WPExitFwdX + ry * e.WPExitFwdY + rz * e.WPExitFwdZ
+    local ly = -(rx * e.WPExitRtX + ry * e.WPExitRtY + rz * e.WPExitRtZ)
+    local lz = rx * e.WPExitUpX + ry * e.WPExitUpY + rz * e.WPExitUpZ
+    return p.WPPosX - lx * p.WPFwdX + ly * p.WPRtX + lz * p.WPUpX,
+        p.WPPosY - lx * p.WPFwdY + ly * p.WPRtY + lz * p.WPUpY,
+        p.WPPosZ - lx * p.WPFwdZ + ly * p.WPRtZ + lz * p.WPUpZ
+end
+
 -- Transforms a position from one portal to another
 ---@api
 ---@param vec Vector
