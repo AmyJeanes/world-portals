@@ -72,6 +72,19 @@ end
 
 local TP_REFIRE_COOLDOWN = 0.2   -- window to suppress a group bouncing straight back out its exit portal
 
+-- True when ent is fully outside the portal's trigger, so it will never get the EndTouch that undoes its no-collide
+---@param ent Entity
+---@param portal linked_portal_door
+---@return boolean
+local function clearOfTrigger( ent, portal )
+    local tmin, tmax = portal.TriggerMin, portal.TriggerMax
+    if not (tmin and tmax) then return false end
+    local l = portal:WorldToLocal( ent:WorldSpaceCenter() )
+    local r = ent:BoundingRadius()
+    return l.x < tmin.x - r or l.x > tmax.x + r or l.y < tmin.y - r or l.y > tmax.y + r
+        or l.z < tmin.z - r or l.z > tmax.z + r
+end
+
 -- Move one body through the portal: transform pos/vel/angle, snapshot and re-apply a
 -- ragdoll's physics-object poses around SetPos, disarm the entry, fire outputs/hook,
 -- broadcast. Shared by the single-prop and rigid-group paths.
@@ -101,6 +114,8 @@ local function applyTeleport( ent, portal, exit )
     if ent:GetClass() == "gmod_hoverball" then
         ent:SetTargetZ( ent:GetTargetZ() + (new_pos.z - ent:GetPos().z) )
     end
+    -- Before SetPos, which pushes the prop out of whatever it lands in and could shove the exit's shell first
+    wp.ArmNoCollide( exit, ent )
     ent:SetPos( new_pos )
     ent:SetAngles( new_angle )
     ent:SetVelocity( new_velocity )
@@ -111,8 +126,9 @@ local function applyTeleport( ent, portal, exit )
     end
 
     -- Disarm the entry explicitly - a SetPos teleport can skip its EndTouch, leaving the
-    -- prop no-collided against the entry's parent. The exit side arms via its own Touch.
+    -- prop no-collided against the entry's parent. Same for the exit if the prop landed outside its trigger.
     wp.DisarmNoCollide( ent, portal )
+    if clearOfTrigger( ent, exit ) then wp.DisarmNoCollide( ent, exit ) end
 
     -- The teleport moved the entity, so its front-of-portal flags are stale, clear them so a
     -- leftover can't wrongly trigger another teleport at a different portal.
