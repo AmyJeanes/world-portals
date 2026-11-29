@@ -79,6 +79,9 @@ local TP_REFIRE_COOLDOWN = 0.2   -- window to suppress a group bouncing straight
 ---@param portal linked_portal_door
 ---@param exit linked_portal_door
 local function applyTeleport( ent, portal, exit )
+    -- Touch runs after physics has moved a parented portal this tick, past a pose cached earlier in it
+    wp.InvalidatePortalCache( portal )
+    wp.InvalidatePortalCache( exit )
     local new_pos = wp.TransformPortalPos( ent:GetPos(), portal, exit )
     local new_velocity = wp.TransformPortalVector( wp.MoverVelocity( ent ), portal, exit )
     local new_angle = wp.TransformPortalAngle( ent:GetAngles(), portal, exit )

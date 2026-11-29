@@ -91,8 +91,8 @@ end
 ---@param rec wp.GhostRecord
 local function poseGhost(rec)
     local rpos, rang = renderTransform(rec.ent)
-    wp.TransformPortalPosInto(rec.posBuf, rpos, rec.portal, rec.exit)
-    wp.TransformPortalAngleInto(rec.angBuf, rang, rec.portal, rec.exit)
+    wp.TransformPortalPos(rpos, rec.portal, rec.exit, rec.posBuf)
+    wp.TransformPortalAngle(rang, rec.portal, rec.exit, rec.angBuf)
     rec.ghost:SetPos(rec.posBuf)
     rec.ghost:SetAngles(rec.angBuf)
 end
@@ -546,8 +546,8 @@ local function updateWeapon(rec)
     end
 
     if IsValid(rec.weaponGhost) then
-        wp.TransformPortalPosInto(rec.posBuf, w:GetPos(), rec.portal, rec.exit)
-        wp.TransformPortalAngleInto(rec.angBuf, w:GetAngles(), rec.portal, rec.exit)
+        wp.TransformPortalPos(w:GetPos(), rec.portal, rec.exit, rec.posBuf)
+        wp.TransformPortalAngle(w:GetAngles(), rec.portal, rec.exit, rec.angBuf)
         rec.weaponGhost:SetPos(rec.posBuf)
         rec.weaponGhost:SetAngles(rec.angBuf)
         rec.weaponGhost:SetSkin(skin or 0)

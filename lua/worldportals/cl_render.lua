@@ -843,8 +843,8 @@ function wp.renderportals( plyOrigin, plyAngle, width, height, fov, depth, paren
 
                     local camOrigin = slots.camOrigin
                     local camAngle = slots.camAngle
-                    wp.TransformPortalPosInto(camOrigin, plyOrigin, portal, exitPortal)
-                    wp.TransformPortalAngleInto(camAngle, plyAngle, portal, exitPortal)
+                    wp.TransformPortalPos(plyOrigin, portal, exitPortal, camOrigin)
+                    wp.TransformPortalAngle(plyAngle, portal, exitPortal, camAngle)
 
                     local zfar = portal:GetZFar()
                     if zfar > 0 then
