@@ -32,11 +32,19 @@ local GROUP_CROSS_GRACE = 0.3   -- seconds a crossing mark survives without a ne
 wp.groupCrossing = wp.groupCrossing or {}
 setmetatable(wp.groupCrossing, { __mode = "k" })   -- weak keys: drop marks for entities that vanish
 
--- Lets a consumer that also drives ent's RenderOverride yield to us while we ghost it.
+-- Our override functions, so the draw guards never chain one into another (a body that is also a
+-- weapon sub-ghost would recurse forever) and IsGhosting can tell we own a RenderOverride.
+---@type table<function, boolean>
+local wpOverrides = setmetatable({}, { __mode = "k" })
+
+-- Lets a consumer that also drives ent's RenderOverride yield to us while we ghost it or sub-ghost it as a weapon.
 ---@api
 ---@param ent Entity
+---@return boolean
 function wp.IsGhosting(ent)
-    return wp.ghosts[ent] ~= nil
+    if wp.ghosts[ent] ~= nil then return true end
+    local ro = ent.RenderOverride
+    return ro ~= nil and wpOverrides[ro] ~= nil
 end
 
 -- A crossable body with a model to clone (a brush "*N" model can't be ClientsideModel'd).
@@ -257,11 +265,6 @@ local function clipToHalf(ent, nrm, d)
     ent:SetRenderClipPlane(nrm, d)
     ent:SetRenderClipPlaneEnabled(true)
 end
-
--- Our body/weapon overrides; the guards below never chain one into another (an entity
--- that is both a ghost body and a weapon-ghost would otherwise recurse forever on draw).
----@type table<function, boolean>
-local wpOverrides = setmetatable({}, { __mode = "k" })
 
 -- Clip the real entity to its entry half, recomputing the entry plane here at the draw
 -- so it tracks a fast-moving portal (mirror of the ghost's exit plane). Forwards the
