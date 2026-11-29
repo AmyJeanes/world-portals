@@ -132,6 +132,125 @@ local ANGLE_ZERO = Angle(0, 0, 0)
 local VECTOR_ORIGIN = Vector()
 local VECTOR_UP = Vector(0, 0, 1)
 
+local frameCounter = 0
+
+hook.Add("PreRender", "WorldPortals_AdvanceFrame", function()
+    frameCounter = frameCounter + 1
+end)
+
+-- Per-frame scalar cache for portal pose. Engine getters
+-- (GetPos/GetForward/...) each allocate a Vector; caching as plain numbers
+-- on the entity table eliminates that for every call after the first.
+-- Split in two tiers so portals culled by the sort never pay the full tier.
+---@param p linked_portal_door
+local function cachePortalPos(p)
+    if p.WPPosCacheFrame == frameCounter then return end
+    local pos = p:GetPos()
+    p.WPPosX, p.WPPosY, p.WPPosZ = pos.x, pos.y, pos.z
+    p.WPPosCacheFrame = frameCounter
+end
+
+---@param p linked_portal_door
+local function cachePortalScalars(p)
+    if p.WPCacheFrame == frameCounter then return end
+    cachePortalPos(p)
+    local fwd = p:GetForward()
+    p.WPFwdX, p.WPFwdY, p.WPFwdZ = fwd.x, fwd.y, fwd.z
+    local rt = p:GetRight()
+    p.WPRtX, p.WPRtY, p.WPRtZ = rt.x, rt.y, rt.z
+    local up = p:GetUp()
+    p.WPUpX, p.WPUpY, p.WPUpZ = up.x, up.y, up.z
+    local ang = p:GetAngles()
+    p.WPAngP, p.WPAngY, p.WPAngR = ang.p, ang.y, ang.r
+    -- ExitPosOffset is rotated by the parent's angles if parented; cache
+    -- the post-rotation scalars so callers don't redo it.
+    local epo = p:GetExitPosOffset()
+    local parent = p:GetParent()
+    if IsValid(parent) then
+        epo:Rotate(parent:GetAngles())
+    end
+    p.WPEPOffX, p.WPEPOffY, p.WPEPOffZ = epo.x, epo.y, epo.z
+    local eao = p:GetExitAngOffset()
+    p.WPEAOffP, p.WPEAOffY, p.WPEAOffR = eao.p, eao.y, eao.r
+    p.WPCacheFrame = frameCounter
+end
+-- cl_screenpoly's GetPortalScreenPolygon reads these cached scalars.
+wp.CachePortalScalars = cachePortalScalars
+wp.CachePortalPos = cachePortalPos
+
+-- Static scratch buffers - mutated per call but never retained by engine.
+local EXIT_ANG_BUF = Angle()
+
+-- Scalarised TransformPortalPos. GMod local frame:
+--   local.x = rel·forward, local.y = -(rel·right), local.z = rel·up.
+-- The yaw-180 mirror negates local.x/y; LocalToWorld is the symmetric
+-- inverse. Allocation-free in the common (no exit-angle-offset) path.
+---@param out Vector
+---@param vec Vector
+---@param portal linked_portal_door
+---@param exit_portal linked_portal_door
+local function transformPortalPosInto(out, vec, portal, exit_portal)
+    cachePortalScalars(portal)
+    cachePortalScalars(exit_portal)
+
+    local rx = vec.x - portal.WPPosX
+    local ry = vec.y - portal.WPPosY
+    local rz = vec.z - portal.WPPosZ
+    local lx = rx * portal.WPFwdX + ry * portal.WPFwdY + rz * portal.WPFwdZ
+    local ly = -(rx * portal.WPRtX + ry * portal.WPRtY + rz * portal.WPRtZ)
+    local lz = rx * portal.WPUpX + ry * portal.WPUpY + rz * portal.WPUpZ
+    lx = -lx
+    ly = -ly
+
+    -- Exit basis: cached scalars in the common case; engine basis only when
+    -- there's an exit-angle-offset (rare).
+    local efx, efy, efz, erx, ery, erz, eux, euy, euz
+    if exit_portal.WPEAOffP == 0 and exit_portal.WPEAOffY == 0 and exit_portal.WPEAOffR == 0 then
+        efx, efy, efz = exit_portal.WPFwdX, exit_portal.WPFwdY, exit_portal.WPFwdZ
+        erx, ery, erz = exit_portal.WPRtX, exit_portal.WPRtY, exit_portal.WPRtZ
+        eux, euy, euz = exit_portal.WPUpX, exit_portal.WPUpY, exit_portal.WPUpZ
+    else
+        EXIT_ANG_BUF.p = exit_portal.WPAngP + exit_portal.WPEAOffP
+        EXIT_ANG_BUF.y = exit_portal.WPAngY + exit_portal.WPEAOffY
+        EXIT_ANG_BUF.r = exit_portal.WPAngR + exit_portal.WPEAOffR
+        local f = EXIT_ANG_BUF:Forward()
+        local r = EXIT_ANG_BUF:Right()
+        local u = EXIT_ANG_BUF:Up()
+        efx, efy, efz = f.x, f.y, f.z
+        erx, ery, erz = r.x, r.y, r.z
+        eux, euy, euz = u.x, u.y, u.z
+    end
+
+    local epx = exit_portal.WPPosX + exit_portal.WPEPOffX
+    local epy = exit_portal.WPPosY + exit_portal.WPEPOffY
+    local epz = exit_portal.WPPosZ + exit_portal.WPEPOffZ
+
+    out.x = epx + lx * efx - ly * erx + lz * eux
+    out.y = epy + lx * efy - ly * ery + lz * euy
+    out.z = epz + lx * efz - ly * erz + lz * euz
+    return out
+end
+wp.TransformPortalPosInto = transformPortalPosInto
+
+---@param out Angle
+---@param angle Angle
+---@param portal linked_portal_door
+---@param exit_portal linked_portal_door
+local function transformPortalAngleInto(out, angle, portal, exit_portal)
+    local l_angle = portal:WorldToLocalAngles(angle)
+    l_angle:RotateAroundAxis(VECTOR_UP, 180)
+    cachePortalScalars(exit_portal)
+    EXIT_ANG_BUF.p = exit_portal.WPAngP + exit_portal.WPEAOffP
+    EXIT_ANG_BUF.y = exit_portal.WPAngY + exit_portal.WPEAOffY
+    EXIT_ANG_BUF.r = exit_portal.WPAngR + exit_portal.WPEAOffR
+    local _, w_angle = LocalToWorld(VECTOR_ORIGIN, l_angle, VECTOR_ORIGIN, EXIT_ANG_BUF)
+    out.p = w_angle.p
+    out.y = w_angle.y
+    out.r = w_angle.r
+    return out
+end
+wp.TransformPortalAngleInto = transformPortalAngleInto
+
 -- Transforms a position from one portal to another
 ---@api
 ---@param vec Vector
