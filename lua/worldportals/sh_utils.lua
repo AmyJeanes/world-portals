@@ -180,6 +180,8 @@ function wp.CachePortalPos(p)
     return t
 end
 
+local EXIT_ANG_BUF = Angle()
+
 ---@param p linked_portal_door
 ---@return tableof<linked_portal_door>
 local function cachePortalScalars(p)
@@ -199,18 +201,22 @@ local function cachePortalScalars(p)
     t.WPEPOffX, t.WPEPOffY, t.WPEPOffZ = epo.x, epo.y, epo.z
     local eao = p:GetExitAngOffset()
     t.WPEAOffP, t.WPEAOffY, t.WPEAOffR = eao.p, eao.y, eao.r
+    if eao.p ~= 0 or eao.y ~= 0 or eao.r ~= 0 then
+        EXIT_ANG_BUF:SetUnpacked(ang.p + eao.p, ang.y + eao.y, ang.r + eao.r)
+        fwd, rt, up = EXIT_ANG_BUF:Forward(), EXIT_ANG_BUF:Right(), EXIT_ANG_BUF:Up()
+    end
+    t.WPExitFwdX, t.WPExitFwdY, t.WPExitFwdZ = fwd.x, fwd.y, fwd.z
+    t.WPExitRtX, t.WPExitRtY, t.WPExitRtZ = rt.x, rt.y, rt.z
+    t.WPExitUpX, t.WPExitUpY, t.WPExitUpZ = up.x, up.y, up.z
     t.WPCacheFrame = frame
     return t
 end
 wp.CachePortalScalars = cachePortalScalars
 
--- Static scratch buffers - mutated per call but never retained by engine.
-local EXIT_ANG_BUF = Angle()
-
 -- Scalarised TransformPortalPos. GMod local frame:
 --   local.x = rel·forward, local.y = -(rel·right), local.z = rel·up.
 -- The yaw-180 mirror negates local.x/y; LocalToWorld is the symmetric
--- inverse. Allocation-free in the common (no exit-angle-offset) path.
+-- inverse. Allocation-free.
 ---@param out Vector
 ---@param vec Vector
 ---@param portal linked_portal_door
@@ -228,32 +234,13 @@ local function transformPortalPosInto(out, vec, portal, exit_portal)
     lx = -lx
     ly = -ly
 
-    -- Exit basis: cached scalars in the common case; engine basis only when
-    -- there's an exit-angle-offset (rare).
-    local efx, efy, efz, erx, ery, erz, eux, euy, euz
-    if exit_portal.WPEAOffP == 0 and exit_portal.WPEAOffY == 0 and exit_portal.WPEAOffR == 0 then
-        efx, efy, efz = exit_portal.WPFwdX, exit_portal.WPFwdY, exit_portal.WPFwdZ
-        erx, ery, erz = exit_portal.WPRtX, exit_portal.WPRtY, exit_portal.WPRtZ
-        eux, euy, euz = exit_portal.WPUpX, exit_portal.WPUpY, exit_portal.WPUpZ
-    else
-        EXIT_ANG_BUF.p = exit_portal.WPAngP + exit_portal.WPEAOffP
-        EXIT_ANG_BUF.y = exit_portal.WPAngY + exit_portal.WPEAOffY
-        EXIT_ANG_BUF.r = exit_portal.WPAngR + exit_portal.WPEAOffR
-        local f = EXIT_ANG_BUF:Forward()
-        local r = EXIT_ANG_BUF:Right()
-        local u = EXIT_ANG_BUF:Up()
-        efx, efy, efz = f.x, f.y, f.z
-        erx, ery, erz = r.x, r.y, r.z
-        eux, euy, euz = u.x, u.y, u.z
-    end
-
     local epx = exit_portal.WPPosX + exit_portal.WPEPOffX
     local epy = exit_portal.WPPosY + exit_portal.WPEPOffY
     local epz = exit_portal.WPPosZ + exit_portal.WPEPOffZ
 
-    out.x = epx + lx * efx - ly * erx + lz * eux
-    out.y = epy + lx * efy - ly * ery + lz * euy
-    out.z = epz + lx * efz - ly * erz + lz * euz
+    out.x = epx + lx * exit_portal.WPExitFwdX - ly * exit_portal.WPExitRtX + lz * exit_portal.WPExitUpX
+    out.y = epy + lx * exit_portal.WPExitFwdY - ly * exit_portal.WPExitRtY + lz * exit_portal.WPExitUpY
+    out.z = epz + lx * exit_portal.WPExitFwdZ - ly * exit_portal.WPExitRtZ + lz * exit_portal.WPExitUpZ
     return out
 end
 wp.TransformPortalPosInto = transformPortalPosInto

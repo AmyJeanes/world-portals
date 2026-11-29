@@ -22,6 +22,15 @@
 ---@field WPEAOffP number
 ---@field WPEAOffY number
 ---@field WPEAOffR number
+---@field WPExitFwdX number
+---@field WPExitFwdY number
+---@field WPExitFwdZ number
+---@field WPExitRtX number
+---@field WPExitRtY number
+---@field WPExitRtZ number
+---@field WPExitUpX number
+---@field WPExitUpY number
+---@field WPExitUpZ number
 ---@field WPCacheFrame number
 ---@field WPSortKey number
 ---@field WPDepth1ChainKey string
