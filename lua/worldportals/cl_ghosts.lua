@@ -710,25 +710,22 @@ end
 
 local seen = {}
 
--- Discovery (FindInSphere + straddle tests) is the bulk of the cost and needn't
+-- Discovery (the range query + straddle tests) is the bulk of the cost and needn't
 -- run every frame: the ghost overrides re-pose/re-plane per draw and GHOST_GRACE
 -- outlives the gap. Throttle to ~25 Hz.
 local SCAN_INTERVAL = 0.04   -- seconds between discovery scans (~25 Hz)
 local nextScan = 0
 
--- Max distance from an entity's origin to its farthest bound. FindInSphere culls on
--- origins, and an origin can sit far from the geometry that matters on BOTH sides of the
--- search: a prop's origin (e.g. a ladder's might be at one end) and a portal's (its box sits
--- behind the face, offset by 5 + thickness/2, and grows with width/height). Used for both.
+-- How far an entity's bounds can stretch from its origin. Searches start from the portal's origin, which
+-- sits behind its face, so the search radius needs at least the portal's own reach to cover the opening.
 ---@param ent Entity
 local function reachOf(ent)
     return ent:OBBCenter():Length() + ent:BoundingRadius()
 end
 
--- The search radius is padded by the largest candidate's reach so a prop whose origin
--- sits far from its straddling geometry is still discovered; the straddle test then keys
--- off its OBB centre. Reach is ~static (model/scale), so cache it per entity on spawn;
--- the max only recomputes when an entity at the max leaves, scanning the cached values.
+-- The search radius also adds the biggest reach of any tracked entity, as a safety margin for entities the
+-- engine hasn't given bounds yet (they have none on the frame they're created). withinOwnReach then drops
+-- anything the margin pulled in that is too far away to touch the opening.
 local seeded = false
 -- Mode k (weak keys) auto removes entries when the key (entity) no longer exists via GC.
 local reachByEnt = setmetatable({}, { __mode = "k" })
@@ -768,7 +765,7 @@ hook.Add("EntityRemoved", "WorldPortals_GhostReach", function(ent)
     if reach >= maxReach then refreshMaxReach() end
 end)
 
--- The discovery sphere is padded by the GLOBAL max reach, so one huge entity
+-- The discovery range is padded by the GLOBAL max reach, so one huge entity
 -- widens it for every scan; re-check each candidate against its OWN reach -
 -- an origin farther away than its own bounds can span cannot touch the opening.
 ---@param ent Entity
@@ -860,7 +857,9 @@ hook.Add("Think", "WorldPortals_Ghosts", function()
             local ppos = portal:GetPos()
             local preach = reachOf(portal)
             local r = preach + math.max(maxReach, REACH_FLOOR)
-            for _, ent in ipairs(ents.FindInSphere(ppos, r)) do
+            -- Misses a non-solid player straddling the portal, which the client's range query can't see;
+            -- accepted, since FindInSphere would check every entity on the map instead.
+            for _, ent in ipairs(wp.FindInRange(ppos, r)) do
                 if isCandidate(ent) and not wp.RidesPortal(ent, portal)
                     and withinOwnReach(ent, ppos, preach) and straddles(ent, portal)
                     and wouldTeleport(portal, ent) and wouldGhost(portal, ent) then

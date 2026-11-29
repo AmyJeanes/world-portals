@@ -248,8 +248,8 @@ end
 local function scanPortalForCrossings( portal )
     local ppos, normal = portal:GetPos(), portal:GetForward()
     local r = portal:OBBCenter():Length() + portal:BoundingRadius() + 512
-    local gathered = {}   -- walk each group once; its members all recur in FindInSphere
-    for _, ent in ipairs( ents.FindInSphere( ppos, r ) ) do
+    local gathered = {}   -- walk each group once; its members all recur in the query
+    for _, ent in ipairs( wp.FindInRange( ppos, r ) ) do
         if wp.IsPhysicalMover( ent ) and not gathered[ent]
             and wp.DistanceToPlane( ent:WorldSpaceCenter(), ppos, normal ) <= 0 then
             local group = wp.GatherRigidGroup( ent, portal )
@@ -266,7 +266,7 @@ end
 -- Find contraption members that have cleared a portal's opening but not teleported, so
 -- cl_ghosts can ghost them. Geometric rather than off ENT:Touch: a frozen contraption's members
 -- are asleep so Touch never fires, and off Touch the ghost flaps as they wake and sleep.
--- FindInSphere per portal is the cost here; 10Hz stays well inside the client's 0.3s mark grace.
+-- One range query per portal is the cost here; 10Hz stays well inside the client's 0.3s mark grace.
 local GROUP_SCAN_INTERVAL = 0.1
 local nextGroupScan = 0
 hook.Add("Think", "WorldPortals_CrossingScan", function()

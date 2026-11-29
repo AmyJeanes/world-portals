@@ -349,3 +349,14 @@ function wp.GetFirstPortalHit(source, direction)
         HitPos = hitPos
     }
 end
+
+-- Entities whose bounds touch the cube of `range` about pos, from the spatial partition; ents.FindInSphere
+-- tests every entity on the map.
+-- The client's partition holds only solid and trigger entities, so there a non-solid one is never returned.
+---@param pos Vector
+---@param range number
+---@return Entity[]
+function wp.FindInRange(pos, range)
+    local r = Vector(range, range, range)
+    return ents.FindInBox(pos - r, pos + r)
+end
