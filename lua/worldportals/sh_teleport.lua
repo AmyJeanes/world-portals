@@ -216,28 +216,65 @@ local function portalReached(portalEnt, portalDist, trace)
     return IsValid(exit) and trace.Entity == hook.Run("wp-tracefilter", exit)
 end
 
+-- A player's shot draws from the shared random stream so the predicted shot and the server's agree
+---@param ent Entity
+---@param seed number
+---@return number
+local function spreadRand(ent, seed)
+    if ent:IsPlayer() then return util.SharedRandom("wp_spread", -0.5, 0.5, seed) end
+    return math.Rand(-0.5, 0.5)
+end
+
+-- The engine's spread sample (shot_manipulator.h ApplySpread)
+---@param dir Vector
+---@param spread Vector
+---@param ent Entity the shooter
+---@param pellet integer keeps each pellet's draws apart
+---@return Vector
+local function applySpread(dir, spread, ent, pellet)
+    local ang = dir:Angle()
+    local x, y
+    local seed = pellet * 1000
+    repeat
+        x = spreadRand(ent, seed) + spreadRand(ent, seed + 1)
+        y = spreadRand(ent, seed + 2) + spreadRand(ent, seed + 3)
+        seed = seed + 4
+    until x * x + y * y <= 1
+    local out = dir + ang:Right() * (x * spread.x) + ang:Up() * (y * spread.y)
+    out:Normalize()
+    return out
+end
+
 hook.Add("EntityFireBullets", "WorldPortals_Bullets", function(ent,data)
     if wp.portals[1] == nil then return end
     local src, dir, distance = data.Src, data.Dir, data.Distance
     if not src then return end
     if not dir then return end
     if not distance then return end
+    -- Sampled here so the crossing, the bullet and the tracer share one direction. A multi-pellet blast keeps
+    -- data.Spread instead: one baked direction would collapse its cone.
+    local multi = (data.Num or 1) > 1
+    local hasSpread = data.Spread ~= nil and (data.Spread.x ~= 0 or data.Spread.y ~= 0)
+    local fireDir = (hasSpread and not multi) and applySpread(dir, data.Spread, ent, 0) or dir
+
     ---@type Entity[]
     local bulletFilter = {ent}
     if data.IgnoreEntity then table.insert(bulletFilter, data.IgnoreEntity) end
     local trace = util.RealTraceLine({
         start = src,
-        endpos = src + dir * distance,
+        endpos = src + fireDir * distance,
         filter = bulletFilter,
     })
 
-    local portal = wp.GetFirstPortalHit(src, dir)
+    local portal = wp.GetFirstPortalHit(src, fireDir)
     local portalEnt = portal.Entity
 
     if IsValid(portalEnt) and portalReached(portalEnt, portal.Distance, trace) then
         if hook.Run("wp-trace", portalEnt)~=false then
             data.Src=wp.TransformPortalPos( portal.HitPos, portalEnt, portalEnt:GetExit() )
-            data.Dir=wp.TransformPortalAngle( dir:Angle(), portalEnt, portalEnt:GetExit() ):Forward()
+            data.Dir=wp.TransformPortalAngle( fireDir:Angle(), portalEnt, portalEnt:GetExit() ):Forward()
+            -- Already sampled into data.Dir
+            if hasSpread and not multi then data.Spread = Vector(0, 0, 0) end
 
             local traceFilter = hook.Run("wp-tracefilter", portalEnt)
             if IsValid(traceFilter) then
