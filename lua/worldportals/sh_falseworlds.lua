@@ -214,7 +214,7 @@ end
 ---@param fov number
 ---@param depth number
 function wp.renderfalseworld( texture, portal, plyOrigin, plyAngle, width, height, fov, depth )
-    hook.Call( "wp-prerender", GAMEMODE, portal, nil, plyOrigin, depth )
+    hook.Run( "wp-prerender", portal, nil, plyOrigin, depth )
     render.PushRenderTarget( texture )
         local oldW, oldH = ScrW(), ScrH()
         render.Clear( 0, 0, 0, 0, true, true )
@@ -232,5 +232,5 @@ function wp.renderfalseworld( texture, portal, plyOrigin, plyAngle, width, heigh
 
         render.SetViewPort( 0, 0, oldW, oldH )
     render.PopRenderTarget()
-    hook.Call( "wp-postrender", GAMEMODE, portal, nil, plyOrigin, depth )
+    hook.Run( "wp-postrender", portal, nil, plyOrigin, depth )
 end

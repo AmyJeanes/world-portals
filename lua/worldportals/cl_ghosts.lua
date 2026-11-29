@@ -344,7 +344,7 @@ end
 ---@param portal linked_portal_door
 ---@param exit linked_portal_door
 local function ghostDrawVetoed(sourceEnt, ghostEnt, portal, exit)
-    return hook.Call("wp-shouldghostdraw", GAMEMODE, sourceEnt, ghostEnt, portal, exit) == false
+    return hook.Run("wp-shouldghostdraw", sourceEnt, ghostEnt, portal, exit) == false
 end
 
 ---@param rec wp.GhostRecord
@@ -792,7 +792,7 @@ end
 ---@param portal linked_portal_door
 ---@param ent Entity
 local function wouldTeleport(portal, ent)
-    return hook.Call("wp-shouldtp", GAMEMODE, portal, ent) ~= false
+    return hook.Run("wp-shouldtp", portal, ent) ~= false
 end
 
 -- Lets a consumer stop an entity being ghosted without stopping it teleporting (that's wp-shouldtp).
@@ -800,7 +800,7 @@ end
 ---@param portal linked_portal_door
 ---@param ent Entity
 local function wouldGhost(portal, ent)
-    return hook.Call("wp-shouldghost", GAMEMODE, portal, ent) ~= false
+    return hook.Run("wp-shouldghost", portal, ent) ~= false
 end
 
 -- Add ent to this frame's ghost set, keeping the nearest portal when more than one wants it

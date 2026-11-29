@@ -131,7 +131,7 @@ local function applyTeleport( ent, portal, exit )
 
     ent:ForcePlayerDrop()
 
-    hook.Call("wp-teleport", GAMEMODE, portal, ent, new_pos, new_angle)
+    hook.Run("wp-teleport", portal, ent, new_pos, new_angle)
     net.Start("WorldPortals_Teleport")
         net.WriteEntity(portal)
         net.WriteEntity(ent)
@@ -295,7 +295,7 @@ function ENT:Touch( ent )
     if ent.wpGroupTpAt and ent.wpGroupTpExit == self
         and CurTime() - ent.wpGroupTpAt < TP_REFIRE_COOLDOWN then return end
 
-    if hook.Call("wp-shouldtp", GAMEMODE, self, ent) == false then return end
+    if hook.Run("wp-shouldtp", self, ent) == false then return end
 
     -- Don't teleport the portal's mount (parent chain) or a prop welded into its contraption. The
     -- weld check skips an already-armed prop, whose pass-through NoCollide would itself falsely match.

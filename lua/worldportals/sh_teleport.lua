@@ -95,7 +95,7 @@ local function predictPlayerTeleport(ply, mv, cmd)
         if not (centerInFace or eyeInFace) then goto cont end
 
         -- This runs on both client and server, so a consumer adds its wp-shouldtp hook on both; the server's answer wins.
-        if hook.Call("wp-shouldtp", GAMEMODE, portal, ply) == false then goto cont end
+        if hook.Run("wp-shouldtp", portal, ply) == false then goto cont end
 
         -- Capture pre-teleport state for the debug HUD before any mutation.
         local oldEyeAng = cmd:GetViewAngles()
@@ -147,7 +147,7 @@ local function predictPlayerTeleport(ply, mv, cmd)
             ply:ForcePlayerDrop()
             portal:TriggerOutput("OnPlayerTeleportFromMe", ply)
             exit:TriggerOutput("OnPlayerTeleportToMe", ply)
-            hook.Call("wp-teleport", GAMEMODE, portal, ply, newPos, newAng)
+            hook.Run("wp-teleport", portal, ply, newPos, newAng)
             -- Fold a consumer's ply:SetPos relocation back into mv, else
             -- FinishMove reverts it. newPos rides out in the broadcast below.
             local finalPos = ply:GetPos()
@@ -168,7 +168,7 @@ local function predictPlayerTeleport(ply, mv, cmd)
             -- must re-run each resim or the player reverts to the raw transform
             -- for the unacked window. Consumers' wp-teleport handlers must be
             -- idempotent/resim-safe.
-            hook.Call("wp-teleport", GAMEMODE, portal, ply, newPos, newAng)
+            hook.Run("wp-teleport", portal, ply, newPos, newAng)
             local finalPos = ply:GetPos()
             if finalPos ~= newPos then
                 mv:SetOrigin(finalPos)
@@ -213,7 +213,7 @@ hook.Add("SetupMove", "WorldPortals_PredictTeleport", predictPlayerTeleport)
 local function portalReached(portalEnt, portalDist, trace)
     if portalDist < trace.HitPos:Distance(trace.StartPos) then return true end
     local exit = portalEnt:GetExit()
-    return IsValid(exit) and trace.Entity == hook.Call("wp-tracefilter", GAMEMODE, exit)
+    return IsValid(exit) and trace.Entity == hook.Run("wp-tracefilter", exit)
 end
 
 hook.Add("EntityFireBullets", "WorldPortals_Bullets", function(ent,data)
@@ -239,11 +239,11 @@ hook.Add("EntityFireBullets", "WorldPortals_Bullets", function(ent,data)
         local mins, maxs = portalEnt:GetCollisionBounds()
         if localHitPos.y > mins.y and localHitPos.y < maxs.y
         and localHitPos.z > mins.z and localHitPos.z < maxs.z
-        and hook.Call("wp-trace", GAMEMODE, portalEnt)~=false then
+        and hook.Run("wp-trace", portalEnt)~=false then
             data.Src=wp.TransformPortalPos( portal.HitPos, portalEnt, portalEnt:GetExit() )
             data.Dir=wp.TransformPortalAngle( dir:Angle(), portalEnt, portalEnt:GetExit() ):Forward()
 
-            local traceFilter = hook.Call("wp-tracefilter", GAMEMODE, portalEnt)
+            local traceFilter = hook.Run("wp-tracefilter", portalEnt)
             if IsValid(traceFilter) then
                 data.IgnoreEntity = traceFilter
             end
@@ -274,7 +274,7 @@ function WorldPortals_TraceLine(data)
 
         if localHitPos.y > mins.y and localHitPos.y < maxs.y
         and localHitPos.z > mins.z and localHitPos.z < maxs.z
-        and hook.Call("wp-trace", GAMEMODE, portalEnt)~=false then
+        and hook.Run("wp-trace", portalEnt)~=false then
             local dir = wp.TransformPortalAngle( trace.Normal:Angle(), portalEnt, portalEnt:GetExit() ):Forward()
             local startPos = wp.TransformPortalPos( portal.HitPos, portalEnt, portalEnt:GetExit() )
 
@@ -287,7 +287,7 @@ function WorldPortals_TraceLine(data)
             endPos:Mul(length + 32 - usedLength)
             endPos:Add(startPos)
             
-            local hookFilter = hook.Call("wp-tracefilter", GAMEMODE, portalEnt)
+            local hookFilter = hook.Run("wp-tracefilter", portalEnt)
             local newFilter = data.filter
             if IsValid(hookFilter) then
                 if newFilter == nil then

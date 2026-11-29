@@ -25,7 +25,7 @@ function ENT:DrawPortal(exitPortal)
         render.ModelMaterialOverride( wp.matInvis )
         render.Model({model = customModel, pos = self:LocalToWorld(self:GetCustomModelPosOffset()), angle = self:LocalToWorldAngles(self:GetCustomModelAngOffset())})
         render.ModelMaterialOverride( nil )
-    elseif self:GetThickness() == 0 or hook.Call("wp-allowthickportal", GAMEMODE, self, exitPortal)==false then
+    elseif self:GetThickness() == 0 or hook.Run("wp-allowthickportal", self, exitPortal)==false then
         -- Draw the face at the front of the render geometry (recessed for an inverted
         -- portal), matching the cull poly and the box/inverted stencils.
         wp.CachePortalScalars( self )
@@ -69,7 +69,7 @@ function ENT:Draw()
     -- Our exit-view RT got culled this frame, so it holds stale pixels - skip.
     if shouldrender and not wp.IsPortalChainRendered(self) then return end
 
-    hook.Call("wp-predraw", GAMEMODE, self, exitPortal)
+    hook.Run("wp-predraw", self, exitPortal)
 
     -- The RT holding our exit view. At depth 1, expose it as the entity's texture so
     -- consumers can read portal:GetTexture().
@@ -181,7 +181,7 @@ function ENT:Draw()
         end
     end
 
-    hook.Call("wp-postdraw", GAMEMODE, self, exitPortal)
+    hook.Run("wp-postdraw", self, exitPortal)
 end
 
 net.Receive("WorldPortals_VRMod_SetAngle", function()
@@ -211,7 +211,7 @@ net.Receive("WorldPortals_Teleport", function()
             -- already did this ~RTT ago.
             if game.SinglePlayer() then
                 if wp.ArmTeleportView then wp.ArmTeleportView(new_angle) end
-                hook.Call("wp-teleport", GAMEMODE, portal, ent, new_pos, new_angle)
+                hook.Run("wp-teleport", portal, ent, new_pos, new_angle)
             end
             return
         end
@@ -219,6 +219,6 @@ net.Receive("WorldPortals_Teleport", function()
         if not ent:IsPlayer() then
             ent:SetAngles( new_angle )
         end
-        hook.Call("wp-teleport", GAMEMODE, portal, ent, new_pos, new_angle)
+        hook.Run("wp-teleport", portal, ent, new_pos, new_angle)
     end
 end)

@@ -70,7 +70,7 @@ local function walkRigidGroup(startEnt, portal)
         stack[#stack] = nil
 
         if wp.RidesPortal(e, portal) then return nil end
-        if hook.Call("wp-shouldtp", GAMEMODE, portal, e) == false then return nil end
+        if hook.Run("wp-shouldtp", portal, e) == false then return nil end
 
         if not wp.IsPortalEntity( e ) then
             -- A physics shadow makes a brush/scripted mover (func_door) look constrainable,
@@ -132,7 +132,7 @@ end
 ---@param portal linked_portal_door
 ---@param ent Entity
 local function gatherPhaseSolids(portal, ent)
-    local extra = hook.Call("wp-nocollide", GAMEMODE, portal, ent)
+    local extra = hook.Run("wp-nocollide", portal, ent)
     if not istable(extra) then return {} end
     local solids, seen = {}, {}
     for _, e in ipairs(extra) do

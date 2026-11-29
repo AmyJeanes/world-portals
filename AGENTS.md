@@ -30,7 +30,7 @@ A push to `main` publishes the beta Workshop item, so `main` must always be ship
 
 ## Consumer hooks
 
-Fired with `hook.Call(name, GAMEMODE, ...)`: `wp-shouldrender`, `wp-trace`, `wp-tracefilter`, `wp-shouldtp`, `wp-teleport`, `wp-allowthickportal`, `wp-shouldghost`, `wp-shouldghostdraw`, `wp-nocollide`, `wp-predraw` / `wp-postdraw`, `wp-prerender` / `wp-postrender`. Each contract is commented at its fire site. Changing a hook's arguments breaks consumers.
+Fired with `hook.Run`: `wp-shouldrender`, `wp-trace`, `wp-tracefilter`, `wp-shouldtp`, `wp-teleport`, `wp-allowthickportal`, `wp-shouldghost`, `wp-shouldghostdraw`, `wp-nocollide`, `wp-predraw` / `wp-postdraw`, `wp-prerender` / `wp-postrender`. Each contract is commented at its fire site. Changing a hook's arguments breaks consumers.
 
 ## Typing
 

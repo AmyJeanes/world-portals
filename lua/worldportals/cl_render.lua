@@ -534,7 +534,7 @@ function wp.shouldrender( portal, camOrigin, camAngle, camFOV )
     end
 
     local renderDepth = wp.GetPortalRenderDepth()
-    local override, drawblack = hook.Call( "wp-shouldrender", GAMEMODE, portal, exitPortal, camOrigin, camAngle, camFOV, renderDepth )
+    local override, drawblack = hook.Run( "wp-shouldrender", portal, exitPortal, camOrigin, camAngle, camFOV, renderDepth )
     if override ~= nil then
         frameShouldRenderCache[cacheKey] = (override and 1 or 0) + (drawblack and 2 or 0)
         return override, drawblack
@@ -927,7 +927,7 @@ function wp.renderportals( plyOrigin, plyAngle, width, height, fov, depth, paren
                 -- depth is 1 for a portal seen directly, higher when seen through another portal. A hook
                 -- that saves and restores global render state skips depth > 1, or the inner render
                 -- overwrites what the outer one saved.
-                hook.Call( "wp-prerender", GAMEMODE, portal, exitPortal, plyOrigin, depth )
+                hook.Run( "wp-prerender", portal, exitPortal, plyOrigin, depth )
                 render.PushRenderTarget( texture )
                     render.Clear( 0, 0, 0, 255, true, true )
 
@@ -1034,7 +1034,7 @@ function wp.renderportals( plyOrigin, plyAngle, width, height, fov, depth, paren
                     flattenRTAlpha( width, height )
                 render.PopRenderTarget()
 
-                hook.Call( "wp-postrender", GAMEMODE, portal, exitPortal, plyOrigin, depth )
+                hook.Run( "wp-postrender", portal, exitPortal, plyOrigin, depth )
             else
                 local falseWorld = portal:GetFalseWorld()
                 if falseWorld and falseWorld ~= "" then
