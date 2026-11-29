@@ -132,51 +132,77 @@ local ANGLE_ZERO = Angle(0, 0, 0)
 local VECTOR_ORIGIN = Vector()
 local VECTOR_UP = Vector(0, 0, 1)
 
-local frameCounter = 0
+-- Per-frame scalar cache of each portal's pose (the WP* fields); the pose getters allocate a Vector each.
+---@type table<linked_portal_door, tableof<linked_portal_door>>
+local tables = setmetatable({}, { __mode = "k" })
 
-hook.Add("PreRender", "WorldPortals_AdvanceFrame", function()
-    frameCounter = frameCounter + 1
-end)
-
--- Per-frame scalar cache for portal pose. Engine getters
--- (GetPos/GetForward/...) each allocate a Vector; caching as plain numbers
--- on the entity table eliminates that for every call after the first.
--- Split in two tiers so portals culled by the sort never pay the full tier.
----@param p linked_portal_door
-local function cachePortalPos(p)
-    if p.WPPosCacheFrame == frameCounter then return end
-    local pos = p:GetPos()
-    p.WPPosX, p.WPPosY, p.WPPosZ = pos.x, pos.y, pos.z
-    p.WPPosCacheFrame = frameCounter
+-- Cache key: the server tick, or on the client three windows per frame. The engine interpolates entities
+-- between prediction and the view setup, so prediction keeps its own window; PreRender opens a fresh one for
+-- the render, as code outside prediction can also run ahead of the interpolation.
+local frameKey = engine.TickCount
+if CLIENT then
+    local renderedFrame = -1
+    hook.Add("PreRender", "WorldPortals_AdvanceFrame", function() renderedFrame = FrameNumber() end)
+    frameKey = function()
+        local f = FrameNumber()
+        if renderedFrame == f then return f * 3 + 2 end
+        return f * 3 + (IsValid(GetPredictionPlayer()) and 0 or 1)
+    end
 end
 
 ---@param p linked_portal_door
+---@return tableof<linked_portal_door>
+local function portalTable(p)
+    local t = tables[p]
+    if not t then
+        t = p:GetTable()
+        tables[p] = t
+    end
+    return t
+end
+
+---@param p linked_portal_door
+---@param t tableof<linked_portal_door>
+---@param frame number
+local function cachePos(p, t, frame)
+    if t.WPPosCacheFrame == frame then return end
+    local pos = p:GetPos()
+    t.WPPosX, t.WPPosY, t.WPPosZ = pos.x, pos.y, pos.z
+    t.WPPosCacheFrame = frame
+end
+
+-- Position only, so a portal culled on distance never pays for the full pose.
+---@param p linked_portal_door
+---@return tableof<linked_portal_door>
+function wp.CachePortalPos(p)
+    local t = portalTable(p)
+    cachePos(p, t, frameKey())
+    return t
+end
+
+---@param p linked_portal_door
+---@return tableof<linked_portal_door>
 local function cachePortalScalars(p)
-    if p.WPCacheFrame == frameCounter then return end
-    cachePortalPos(p)
-    local fwd = p:GetForward()
-    p.WPFwdX, p.WPFwdY, p.WPFwdZ = fwd.x, fwd.y, fwd.z
-    local rt = p:GetRight()
-    p.WPRtX, p.WPRtY, p.WPRtZ = rt.x, rt.y, rt.z
-    local up = p:GetUp()
-    p.WPUpX, p.WPUpY, p.WPUpZ = up.x, up.y, up.z
+    local t = portalTable(p)
+    local frame = frameKey()
+    if t.WPCacheFrame == frame then return t end
+    cachePos(p, t, frame)
+    local fwd, rt, up = p:GetForward(), p:GetRight(), p:GetUp()
+    t.WPFwdX, t.WPFwdY, t.WPFwdZ = fwd.x, fwd.y, fwd.z
+    t.WPRtX, t.WPRtY, t.WPRtZ = rt.x, rt.y, rt.z
+    t.WPUpX, t.WPUpY, t.WPUpZ = up.x, up.y, up.z
     local ang = p:GetAngles()
-    p.WPAngP, p.WPAngY, p.WPAngR = ang.p, ang.y, ang.r
-    -- ExitPosOffset is rotated by the parent's angles if parented; cache
-    -- the post-rotation scalars so callers don't redo it.
+    t.WPAngP, t.WPAngY, t.WPAngR = ang.p, ang.y, ang.r
     local epo = p:GetExitPosOffset()
     local parent = p:GetParent()
-    if IsValid(parent) then
-        epo:Rotate(parent:GetAngles())
-    end
-    p.WPEPOffX, p.WPEPOffY, p.WPEPOffZ = epo.x, epo.y, epo.z
+    if IsValid(parent) then epo:Rotate(parent:GetAngles()) end
+    t.WPEPOffX, t.WPEPOffY, t.WPEPOffZ = epo.x, epo.y, epo.z
     local eao = p:GetExitAngOffset()
-    p.WPEAOffP, p.WPEAOffY, p.WPEAOffR = eao.p, eao.y, eao.r
-    p.WPCacheFrame = frameCounter
+    t.WPEAOffP, t.WPEAOffY, t.WPEAOffR = eao.p, eao.y, eao.r
+    t.WPCacheFrame = frame
+    return t
 end
--- cl_screenpoly's GetPortalScreenPolygon reads these cached scalars.
 wp.CachePortalScalars = cachePortalScalars
-wp.CachePortalPos = cachePortalPos
 
 -- Static scratch buffers - mutated per call but never retained by engine.
 local EXIT_ANG_BUF = Angle()
