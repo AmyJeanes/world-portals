@@ -216,6 +216,105 @@ local function portalReached(portalEnt, portalDist, trace)
     return IsValid(exit) and trace.Entity == hook.Run("wp-tracefilter", exit)
 end
 
+-- Tracers for HL2's built-in shooters, which pick theirs in C++ where Lua can't see. The gunship and strider
+-- tracers draw nothing at speed 0.
+local CLASS_TRACER = {
+    npc_turret_floor     = { "AR2Tracer",        8000 },
+    weapon_ar2           = { "AR2Tracer",        8000 },
+    npc_helicopter       = { "HelicopterTracer", 8000 },
+    npc_combine_cannon   = { "HelicopterTracer", 8000 },
+    prop_vehicle_apc     = { "HelicopterTracer", 8000 },
+    prop_vehicle_airboat = { "AirboatGunTracer", 10000 },
+    npc_combinegunship   = { "GunshipTracer",    8000 },
+    npc_combinedropship  = { "GunshipTracer",    16000 },
+    npc_strider          = { "StriderTracer",    5000 },
+    npc_turret_ground    = { "AR2Tracer",        5000 },
+}
+
+-- Draws the tracer in two parts, gun to portal and exit to hit, instead of one straight line to the far side
+---@param ent Entity
+---@param name string? the weapon's tracer effect; empty looks it up in CLASS_TRACER
+---@param muzzle Vector
+---@param entryCross Vector
+---@param exitStart Vector
+---@param exitDir Vector
+---@param remaining number distance left to travel past the portal
+---@param filter Entity[]
+local function bendTracer(ent, name, muzzle, entryCross, exitStart, exitDir, remaining, filter)
+    ---@type Weapon?
+    local wep
+    if ent:IsNPC() or ent:IsPlayer() then
+        local w = ent:GetActiveWeapon()
+        if IsValid(w) then wep = w end
+    end
+    -- 0 lets the effect use its own speed
+    local speed = 0
+    if not name or name == "" then
+        local t = CLASS_TRACER[ent:GetClass()] or (wep and CLASS_TRACER[wep:GetClass()])
+        name = t and t[1] or "Tracer"
+        speed = t and t[2] or 0
+    end
+    local far = util.RealTraceLine({ start = exitStart, endpos = exitStart + exitDir * remaining, filter = filter }).HitPos
+
+    -- Effects only reach players near where they end, so someone watching through the portal would miss a half.
+    -- Send both halves to players near either side (singleplayer already sends to everyone).
+    ---@type CRecipientFilter?
+    local viewers
+    if SERVER and not game.SinglePlayer() then
+        viewers = RecipientFilter()
+        viewers:AddPAS(entryCross)
+        viewers:AddPAS(exitStart)
+        viewers:AddPAS(far)
+        -- The shooter's client already drew it when it predicted the shot
+        if ent:IsPlayer() then viewers:RemovePlayer(ent) end
+    end
+
+    -- From the muzzle as each player sees the gun: the shooter's first-person gun, everyone else's view of it
+    local muzzleEnt = wep or ent
+    local muzzleIdx = muzzleEnt:LookupAttachment("muzzle")
+    local a = EffectData()
+    a:SetStart(muzzle)
+    a:SetOrigin(entryCross)
+    a:SetEntity(muzzleEnt)
+    -- A new EffectData() still holds the last effect's values (they share one underlying object), so set every field
+    a:SetScale(speed)
+    if muzzleIdx and muzzleIdx > 0 then
+        a:SetAttachment(muzzleIdx)
+        a:SetFlags(2) -- TRACER_FLAG_USEATTACHMENT
+    else
+        a:SetAttachment(0)
+        a:SetFlags(0)
+    end
+    util.Effect(name, a, true, viewers)
+
+    local b = EffectData()
+    b:SetStart(exitStart)
+    b:SetOrigin(far)
+    b:SetEntity(ent)
+    b:SetScale(speed)
+    b:SetAttachment(0)
+    b:SetFlags(0)
+    util.Effect(name, b, true, viewers)
+end
+
+-- A player's shot starts at their eyes, so the tracer starts at the gun's muzzle instead
+---@param ent Entity
+---@param source Vector
+---@return Vector
+local function muzzlePos(ent, source)
+    if ent:IsNPC() or ent:IsPlayer() then
+        local wep = ent:GetActiveWeapon()
+        if IsValid(wep) then
+            local a = wep:LookupAttachment("muzzle")
+            if a and a > 0 then
+                local at = wep:GetAttachment(a)
+                if at then return at.Pos end
+            end
+        end
+    end
+    return source
+end
+
 -- A player's shot draws from the shared random stream so the predicted shot and the server's agree
 ---@param ent Entity
 ---@param seed number
@@ -244,6 +343,27 @@ local function applySpread(dir, spread, ent, pellet)
     out:Normalize()
     return out
 end
+
+-- Where one shotgun pellet enters and leaves the portal; nil if it misses
+---@param portalEnt linked_portal_door
+---@param src Vector
+---@param pdir Vector
+---@return Vector? entryCross
+---@return Vector? exitStart
+---@return Vector? exitDir
+---@return number? crossDist
+local function pelletCrossing(portalEnt, src, pdir)
+    local hit = wp.GetFirstPortalHit(src, pdir)
+    if hit.Entity ~= portalEnt then return nil end
+    local exit = portalEnt:GetExit()
+    return hit.HitPos,
+        wp.TransformPortalPos(hit.HitPos, portalEnt, exit),
+        wp.TransformPortalAngle(pdir:Angle(), portalEnt, exit):Forward(),
+        hit.Distance
+end
+
+-- Per-shooter bullet count, so tracers keep the gun's every-few-shots rhythm
+local tracerSeq = setmetatable({}, { __mode = "k" })
 
 hook.Add("EntityFireBullets", "WorldPortals_Bullets", function(ent,data)
     if wp.portals[1] == nil then return end
@@ -279,6 +399,34 @@ hook.Add("EntityFireBullets", "WorldPortals_Bullets", function(ent,data)
             local traceFilter = hook.Run("wp-tracefilter", portalEnt)
             if IsValid(traceFilter) then
                 data.IgnoreEntity = traceFilter
+            end
+
+            -- Off on both client and server, or the shooter still sees the engine's straight one
+            local freq = data.Tracer or 0
+            if freq > 0 then
+                -- The engine doesn't send the shooter the server's copy, so their own game draws it
+                local draws = SERVER or (not game.SinglePlayer() and ent == LocalPlayer() and IsFirstTimePredicted())
+                -- A shotgun gets a tracer per pellet, each with its own random spread, as Lua can't see where the
+                -- engine sent them
+                if draws then
+                    local count = data.Num or 1
+                    local c = tracerSeq[ent] or 0
+                    local muzzle = muzzlePos(ent, src)
+                    local tfilter = IsValid(traceFilter) and { ent, traceFilter } or { ent }
+                    for i = 1, count do
+                        c = c + 1
+                        if multi or c % freq == 0 then
+                            local eCross, eSrc, eDir, cdist = portal.HitPos, data.Src, data.Dir, portal.Distance
+                            if multi then
+                                local a, b, d, e = pelletCrossing(portalEnt, src, applySpread(dir, data.Spread, ent, i))
+                                if a and b and d and e then eCross, eSrc, eDir, cdist = a, b, d, e end
+                            end
+                            bendTracer(ent, data.TracerName, muzzle, eCross, eSrc, eDir, distance - cdist, tfilter)
+                        end
+                    end
+                    tracerSeq[ent] = c
+                end
+                data.Tracer = 0
             end
 
             return true
