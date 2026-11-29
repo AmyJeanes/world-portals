@@ -23,14 +23,7 @@ local function eligible(ent, portal)
     if wp.IsPortalEntity( ent ) then return false end
     if not IsValid(ent:GetPhysicsObject()) then return false end
 
-    -- Contraption guard: don't disturb a prop that rides the portal's parent
-    -- (mirrors the same check in ENT:Touch).
-    local parent = portal:GetParent()
-    if IsValid(parent) then
-        for _, v in pairs(constraint.GetAllConstrainedEntities(parent) or {}) do
-            if v == ent then return false end
-        end
-    end
+    if wp.AttachedToMount(ent, portal) then return false end
     return true
 end
 
@@ -53,6 +46,37 @@ end)
 hook.Add("EntityRemoved", "WorldPortals_GroupCache", function(ent)
     if ent:GetClass():sub(1, 5) == "phys_" then groupCache = {} end
 end)
+
+-- Is ent part of the structure the portal is mounted on: its parent chain, or anything constrained
+-- to the parent? NoCollide links are skipped because they attach nothing - our own pass-through
+-- no-collide would otherwise count a crossing prop, and every prop welded to it, as attached.
+---@param ent Entity
+---@param portal linked_portal_door
+---@return boolean
+function wp.AttachedToMount(ent, portal)
+    if wp.RidesPortal(ent, portal) then return true end
+    local parent = portal:GetParent()
+    if not IsValid(parent) then return false end
+    local seen = { [parent] = true }
+    local stack = { parent }
+    while #stack > 0 do
+        local e = stack[#stack]
+        stack[#stack] = nil
+        for _, con in ipairs(constraint.GetTable(e)) do
+            if con.Type ~= "NoCollide" then
+                for _, info in pairs(con.Entity) do
+                    local n = info.Entity
+                    if not info.World and IsValid(n) and not seen[n] then
+                        if n == ent then return true end
+                        seen[n] = true
+                        stack[#stack + 1] = n
+                    end
+                end
+            end
+        end
+    end
+    return false
+end
 
 -- Walk `startEnt`'s constraint network over rigid edges (skipping NoCollide) and return every
 -- member with a physics object, so a contraption teleports as one rigid body. Returns nil to veto
@@ -178,8 +202,6 @@ end
 function wp.ArmNoCollide(portal, ent)
     if not (IsValid(portal) and IsValid(ent)) then return end
 
-    -- Check already-armed before eligible(): a no-collide counts as a constraint, so
-    -- an armed prop would fail eligible() on re-arm.
     local recs = wp.nocollide[ent]
     if recs and recs[portal] then return end
     if not eligible(ent, portal) then return end

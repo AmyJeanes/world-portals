@@ -297,14 +297,9 @@ function ENT:Touch( ent )
 
     if hook.Run("wp-shouldtp", self, ent) == false then return end
 
-    -- Don't teleport the portal's mount (parent chain) or a prop welded into its contraption. The
-    -- weld check skips an already-armed prop, whose pass-through NoCollide would itself falsely match.
-    if wp.RidesPortal( ent, self ) then return end
-    if IsValid( self:GetParent() ) and not (wp.nocollide[ent] and wp.nocollide[ent][self]) then
-        for _,v in pairs( constraint.GetAllConstrainedEntities( self:GetParent() ) ) do
-            if v == ent then return end
-        end
-    end
+    -- Never teleport the structure the portal is mounted on, or anything attached to it. An armed prop
+    -- passed this check when it armed, so it skips the constraint walk, which is costly on a big mount.
+    if not (wp.nocollide[ent] and wp.nocollide[ent][self]) and wp.AttachedToMount( ent, self ) then return end
 
     -- Arm the parent pass-through for any moving or physgun-held mover, in any
     -- direction (a held prop's velocity wanders). Static props excluded; wp-shouldtp
