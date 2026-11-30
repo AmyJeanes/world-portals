@@ -11,6 +11,7 @@ if not SERVER then return end
 ---@field targets table<Entity, true>
 ---@field proxy Entity? the npc_bullseye, made on the first clear shot
 ---@field firing boolean has a clear shot right now
+---@field lost_at number? RealTime the clear shot was lost
 ---@field next_update number? RealTime of the next aim pass
 
 ---@class wp
@@ -31,6 +32,8 @@ local PROXY_FRONT = 16
 local PROXY_MIN_AHEAD = 16
 -- A shot counts as reaching the target if it lands within the target's size plus this
 local REACH_SLACK = 24
+-- How long to keep firing at where the target was last seen, the same as HL2's floor turret
+local SUPPRESS_GRACE = 2
 -- Limits on how much aiming the server does, so a huge fight can't slow it down. Past them ArmPortalFire refuses.
 local MAX_SHOOTERS = 24
 local MAX_TARGETS = 8
@@ -135,6 +138,7 @@ local function drop_proxy(shooter, rec)
     end
     rec.proxy = nil
     rec.firing = false
+    rec.lost_at = nil
 end
 
 ---@param shooter NPC
@@ -269,11 +273,31 @@ local function update_shooter(shooter, rec)
                 shooter:AddEntityRelationship(proxy, D_HT, PROXY_PRIO)
             end
             rec.firing = true
+            rec.lost_at = nil
             return
         end
         rec.firing = false
     else
-        drop_proxy(shooter, rec)
+        -- If the NPC can now see a target directly, drop the proxy at once, or its high priority keeps the NPC
+        -- firing at the old spot. Otherwise keep firing where the target was last seen for a short while.
+        if IsValid(rec.proxy) then
+            local direct = false
+            for target in pairs(rec.targets) do
+                if IsValid(target) and not target_dead(target) and shooter:Visible(target) then
+                    direct = true
+                    break
+                end
+            end
+            if direct then
+                drop_proxy(shooter, rec)
+            else
+                rec.lost_at = rec.lost_at or RealTime()
+                if RealTime() - rec.lost_at >= SUPPRESS_GRACE then
+                    drop_proxy(shooter, rec)
+                end
+            end
+        end
+        rec.firing = false
     end
 end
 
