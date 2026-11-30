@@ -32,11 +32,16 @@ local REACH_SLACK = 24
 -- The NPC's own ai_ignoreplayers check can't tell the proxy stands in for a player, so check it here
 local IGNORE_PLAYERS = GetConVar("ai_ignoreplayers")
 
+-- Firing range for NPCs that shoot less far than they can see. Others fire as far as they can see.
+local FIRE_RANGE = {
+    npc_turret_floor = 1200, -- the floor turret's own range
+}
+
 -- The NPC's own range check measures to the proxy, which is always close, so the range to the real target is checked here
 ---@param shooter NPC
 ---@return number
 function wp.PortalFireRange(shooter)
-    return shooter:GetMaxLookDistance()
+    return FIRE_RANGE[shooter:GetClass()] or shooter:GetMaxLookDistance()
 end
 
 -- Where the target appears through the portal (written into `seen_pos`), and how far along the line to it the
@@ -140,6 +145,27 @@ local function target_dead(ent)
     return false
 end
 
+-- Gun attachments on NPCs without a weapon, tried in order: "muzzle" on the helicopter and gunship, "eyes" on the turrets
+local MUZZLE_ATTACHMENTS = { "muzzle", "muzzle_flash", "eyes" }
+
+-- Where the NPC's bullets really start, which the aim line has to start from too. An NPC holding a weapon fires
+-- from GetShootPos, not the weapon's muzzle. One without, like the floor turret, fires from its gun attachment,
+-- well away from GetShootPos.
+---@param shooter NPC
+---@return Vector
+local function shoot_origin(shooter)
+    if not IsValid(shooter:GetActiveWeapon()) then
+        for _, name in ipairs(MUZZLE_ATTACHMENTS) do
+            local a = shooter:LookupAttachment(name)
+            if a and a > 0 then
+                local at = shooter:GetAttachment(a)
+                if at then return at.Pos end
+            end
+        end
+    end
+    return shooter:GetShootPos()
+end
+
 -- Possible shots found in each aim pass, reused between passes to save allocations
 ---@class wp_shot
 ---@field target Entity
@@ -157,7 +183,7 @@ local AIM = Vector()
 ---@param shooter NPC
 ---@param rec wp_portalfire
 local function update_shooter(shooter, rec)
-    local from = shooter:GetShootPos()
+    local from = shoot_origin(shooter)
     local range = wp.PortalFireRange(shooter)
     local ignore_players = IGNORE_PLAYERS ~= nil and IGNORE_PLAYERS:GetBool()
     -- First collect every target and portal pair that lines up. No traces in this loop, just cheap checks, so the
