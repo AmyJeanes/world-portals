@@ -13,6 +13,7 @@ if not SERVER then return end
 ---@field firing boolean has a clear shot right now
 ---@field lost_at number? RealTime the clear shot was lost
 ---@field next_update number? RealTime of the next aim pass
+---@field blocked table<linked_portal_door, table<Entity, number>>? portal -> target -> RealTime it traced blocked
 
 ---@class wp
 ---@field portalfire table<NPC, wp_portalfire>
@@ -41,6 +42,9 @@ local MAX_SHOOTERS = 24
 local MAX_TARGETS = 8
 -- Aim 15 times a second rather than every tick: it looks the same and costs far less in a big fight
 local UPDATE_INTERVAL = 1 / 15
+-- A shot found blocked isn't traced again for this long, which saves traces with several targets and portals.
+-- The shot currently being fired is still traced every pass, as it's never marked blocked while it's clear.
+local BLOCKED_RETRY = 0.2
 -- The NPC's own ai_ignoreplayers check can't tell the proxy stands in for a player, so check it here
 local IGNORE_PLAYERS = GetConVar("ai_ignoreplayers")
 
@@ -199,7 +203,8 @@ local AIM = Vector()
 
 ---@param shooter NPC
 ---@param rec wp_portalfire
-local function update_shooter(shooter, rec)
+---@param now number RealTime
+local function update_shooter(shooter, rec, now)
     -- An NPC that picked the real target as its enemy without seeing it directly aims at the target's real
     -- position, which is wrong through a portal, and never switches to the proxy. Make it forget the target.
     local cur = shooter:GetEnemy()
@@ -209,6 +214,16 @@ local function update_shooter(shooter, rec)
     end
     local from = shoot_origin(shooter)
     local range = wp.PortalFireRange(shooter)
+    -- Forget blocked shots that are due another try
+    local blocked = rec.blocked
+    if blocked then
+        for portal, bp in pairs(blocked) do
+            for target, failed in pairs(bp) do
+                if now - failed >= BLOCKED_RETRY then bp[target] = nil end
+            end
+            if next(bp) == nil then blocked[portal] = nil end
+        end
+    end
     local ignore_players = IGNORE_PLAYERS ~= nil and IGNORE_PLAYERS:GetBool()
     -- First collect every target and portal pair that lines up. No traces in this loop, just cheap checks, so the
     -- costlier traces below only run on the nearest shots. Only the first n entries of `shots` are from this pass;
@@ -261,9 +276,16 @@ local function update_shooter(shooter, rec)
             if shot.t < pick_t then pick, pick_t = shot, shot.t end
         end
         if not pick then break end
-        if wp.PortalShotReaches(pick.portal, shooter, from, pick.seen_pos, pick.center, pick.reach, MASK_SHOT) then
-            best = pick
-            break
+        local bp = blocked and blocked[pick.portal]
+        if not (bp and bp[pick.target]) then
+            if wp.PortalShotReaches(pick.portal, shooter, from, pick.seen_pos, pick.center, pick.reach, MASK_SHOT) then
+                best = pick
+                break
+            end
+            -- Blocked, so skip it on the next few passes
+            if not blocked then blocked = {}; rec.blocked = blocked end
+            if not bp then bp = {}; blocked[pick.portal] = bp end
+            bp[pick.target] = now
         end
         pick.t = math.huge
     end
@@ -318,7 +340,7 @@ hook.Add("Think", "WorldPortals_NPCCombat", function()
             teardown(shooter, rec)
         elseif now >= (rec.next_update or 0) then
             rec.next_update = now + UPDATE_INTERVAL
-            update_shooter(shooter, rec)
+            update_shooter(shooter, rec, now)
         end
     end
 end)
