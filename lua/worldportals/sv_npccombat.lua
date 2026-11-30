@@ -11,9 +11,11 @@ if not SERVER then return end
 ---@field targets table<Entity, true>
 ---@field proxy Entity? the npc_bullseye, made on the first clear shot
 ---@field firing boolean has a clear shot right now
+---@field next_update number? RealTime of the next aim pass
 
 ---@class wp
 ---@field portalfire table<NPC, wp_portalfire>
+---@field portalfire_count integer
 
 -- npc_bullseye's own spawnflags, which GMod has no names for
 local SF_BULLSEYE_NONSOLID = 65536
@@ -29,6 +31,11 @@ local PROXY_FRONT = 16
 local PROXY_MIN_AHEAD = 16
 -- A shot counts as reaching the target if it lands within the target's size plus this
 local REACH_SLACK = 24
+-- Limits on how much aiming the server does, so a huge fight can't slow it down. Past them ArmPortalFire refuses.
+local MAX_SHOOTERS = 24
+local MAX_TARGETS = 8
+-- Aim 15 times a second rather than every tick: it looks the same and costs far less in a big fight
+local UPDATE_INTERVAL = 1 / 15
 -- The NPC's own ai_ignoreplayers check can't tell the proxy stands in for a player, so check it here
 local IGNORE_PLAYERS = GetConVar("ai_ignoreplayers")
 
@@ -101,6 +108,7 @@ function wp.PortalShotReaches(portal, shooter, from, seen_pos, tcenter, reach, m
 end
 
 wp.portalfire = wp.portalfire or {}
+wp.portalfire_count = wp.portalfire_count or 0
 
 ---@param pos Vector
 ---@return Entity?
@@ -133,7 +141,10 @@ end
 ---@param rec wp_portalfire
 local function teardown(shooter, rec)
     drop_proxy(shooter, rec)
-    wp.portalfire[shooter] = nil
+    if wp.portalfire[shooter] then
+        wp.portalfire[shooter] = nil
+        wp.portalfire_count = wp.portalfire_count - 1
+    end
 end
 
 -- A dead player's entity stays valid at its death spot
@@ -268,10 +279,12 @@ end
 
 hook.Add("Think", "WorldPortals_NPCCombat", function()
     if next(wp.portalfire) == nil then return end
+    local now = RealTime()
     for shooter, rec in pairs(wp.portalfire) do
         if not IsValid(shooter) then
             teardown(shooter, rec)
-        else
+        elseif now >= (rec.next_update or 0) then
+            rec.next_update = now + UPDATE_INTERVAL
             update_shooter(shooter, rec)
         end
     end
@@ -288,6 +301,20 @@ hook.Add("EntityRemoved", "WorldPortals_NPCCombat", function(ent)
     end
 end)
 
+-- Whether ArmPortalFire would accept this shooter and target: already armed, or under the shooter and target limits
+---@api
+---@param shooter NPC
+---@param target Entity
+---@return boolean
+function wp.CanArmPortalFire(shooter, target)
+    local rec = wp.portalfire[shooter]
+    if not rec then return wp.portalfire_count < MAX_SHOOTERS end
+    if rec.targets[target] then return true end
+    local n = 0
+    for _ in pairs(rec.targets) do n = n + 1 end
+    return n < MAX_TARGETS
+end
+
 -- Make `shooter` fire at `target` through any open portal that lines up. Safe to call repeatedly. With
 -- several targets it fires at the one with the nearest clear shot.
 ---@api
@@ -296,10 +323,13 @@ end)
 ---@return boolean armed
 function wp.ArmPortalFire(shooter, target)
     if not (IsValid(shooter) and shooter:IsNPC() and IsValid(target)) then return false end
+    if not wp.CanArmPortalFire(shooter, target) then return false end
     local rec = wp.portalfire[shooter]
     if not rec then
-        rec = { targets = {}, firing = false }
+        -- Spread shooters' aim passes out so they don't all land on the same frame
+        rec = { targets = {}, firing = false, next_update = RealTime() + math.Rand(0, UPDATE_INTERVAL) }
         wp.portalfire[shooter] = rec
+        wp.portalfire_count = wp.portalfire_count + 1
     end
     rec.targets[target] = true
     return true
