@@ -363,13 +363,10 @@ end)
 hook.Add("wp-teleport", "WorldPortals_NPCCombat", function(portal, ent)
     if not (IsValid(portal) and IsValid(ent)) then return end
     if not (ent:IsPlayer() or ent:IsNPC() or ent:IsNextBot()) then return end
-    for _, e in ipairs(wp.FindInRange(portal:GetPos(), TELEPORT_ENEMY_DROP_RANGE)) do
-        if e:IsNPC() then
-            local npc = e --[[@as NPC]]
-            if npc:GetEnemy() == ent then
-                npc:SetEnemy(NULL)
-                npc:ClearEnemyMemory(ent)
-            end
+    for _, npc in ipairs(wp.FindNPCsInRange(portal:GetPos(), TELEPORT_ENEMY_DROP_RANGE)) do
+        if npc:GetEnemy() == ent then
+            npc:SetEnemy(NULL)
+            npc:ClearEnemyMemory(ent)
         end
     end
 end)

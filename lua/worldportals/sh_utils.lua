@@ -381,3 +381,34 @@ function wp.FindInRange(pos, range)
     local r = Vector(range, range, range)
     return ents.FindInBox(pos - r, pos + r)
 end
+
+if SERVER then
+    -- Live NPCs, kept as they come and go so a range query walks only them, not every entity nearby
+    ---@type table<NPC, true>
+    local npcs = setmetatable({}, { __mode = "k" })
+
+    ---@param ent Entity
+    local function trackNPC(ent)
+        -- The through-portal aim proxies are NPCs too
+        if ent:IsNPC() and ent:GetClass() ~= "npc_bullseye" then npcs[ent --[[@as NPC]]] = true end
+    end
+    hook.Add("OnEntityCreated", "WorldPortals_NPCs", trackNPC)
+    hook.Add("EntityRemoved", "WorldPortals_NPCs", function(ent) npcs[ent] = nil end)
+    -- NPCs that already exist when this loads, such as after a Lua refresh
+    for _, ent in ipairs(ents.GetAll()) do trackNPC(ent) end
+
+    -- NPCs, not counting the aim proxies, within `range` of pos
+    ---@api
+    ---@param pos Vector
+    ---@param range number
+    ---@return NPC[]
+    function wp.FindNPCsInRange(pos, range)
+        ---@type NPC[]
+        local found = {}
+        local r2 = range * range
+        for npc in pairs(npcs) do
+            if IsValid(npc) and npc:GetPos():DistToSqr(pos) <= r2 then found[#found + 1] = npc end
+        end
+        return found
+    end
+end
