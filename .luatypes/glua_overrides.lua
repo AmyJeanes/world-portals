@@ -28,3 +28,6 @@ function util.RealTraceLine(traceConfig) end
 -- The map's 3D skybox camera: a stock engine entity with no annotation entry, so
 -- FindByClass on it would otherwise auto-create the class and warn.
 ---@class sky_camera : Entity
+
+-- Likewise the invisible NPC that other NPCs aim at to shoot through a portal.
+---@class npc_bullseye : Entity

@@ -17,6 +17,7 @@ A push to `main` publishes the beta Workshop item, so `main` must always be ship
 - `sh_teleport.lua`: predicted player teleport, and bullet and trace redirection.
 - `cl_render.lua`: recursive exit-view rendering. Also client-side: `cl_screenpoly.lua`, `cl_voidsky.lua` (the sky when the exit camera is out of bounds), `cl_ghosts.lua` (the emerged half of an entity straddling a portal), `cl_renderfollow.lua`, `cl_viewcorrections.lua`.
 - `sv_collision.lua`: pass-through no-collide and contraption gathering. `sv_render.lua`: PVS and exit pairing.
+- `sv_npccombat.lua`: NPCs firing through portals, by making them aim at a proxy in the opening.
 - `cl_debug.lua`, `cl_predictdebug.lua`: developer overlays behind the `worldportals_debug_*` convars.
 - `lua/mcp/`: tools the GMod-MCP-Server exposes for live testing.
 
