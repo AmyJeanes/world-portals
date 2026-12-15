@@ -108,7 +108,7 @@ local SHOT_TRACE = { mask = MASK_SHOT }
 ---@param seen_pos Vector
 ---@param tcenter Vector
 ---@param reach number
----@param mask MASK MASK_SHOT to check a shot, MASK_BLOCKLOS to check sight
+---@param mask MASK MASK_SHOT to check a shot, MASK_BLOCKLOS_AND_NPCS to check sight
 ---@return boolean
 function wp.PortalShotReaches(portal, shooter, from, seen_pos, tcenter, reach, mask)
     SHOT_TRACE.start, SHOT_TRACE.endpos, SHOT_TRACE.filter, SHOT_TRACE.mask = from, seen_pos, shooter, mask
