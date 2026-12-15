@@ -11,6 +11,10 @@ if not SERVER then return end
 ---@field targets table<Entity, true>
 ---@field proxy Entity? the npc_bullseye, made on the first clear shot
 ---@field firing boolean has a clear shot right now
+---@field portal linked_portal_door? debug overlay: the portal being shot through, nil with no shot to draw
+---@field cross Vector? debug overlay: where the shot crosses that portal
+---@field target_pos Vector? debug overlay: where the target was last seen
+---@field from Vector? debug overlay: where the gun was on the last aim pass
 ---@field lost_at number? RealTime the clear shot was lost
 ---@field next_update number? RealTime of the next aim pass
 ---@field blocked table<linked_portal_door, table<Entity, number>>? portal -> target -> RealTime it traced blocked
@@ -18,6 +22,7 @@ if not SERVER then return end
 ---@class wp
 ---@field portalfire table<NPC, wp_portalfire>
 ---@field portalfire_count integer
+---@field portalfire_grace number how long an NPC keeps firing at where its target was last seen
 
 -- npc_bullseye's own spawnflags, which GMod has no names for
 local SF_BULLSEYE_NONSOLID = 65536
@@ -118,6 +123,7 @@ end
 
 wp.portalfire = wp.portalfire or {}
 wp.portalfire_count = wp.portalfire_count or 0
+wp.portalfire_grace = SUPPRESS_GRACE
 
 ---@param pos Vector
 ---@return Entity?
@@ -144,7 +150,7 @@ local function drop_proxy(shooter, rec)
     end
     rec.proxy = nil
     rec.firing = false
-    rec.lost_at = nil
+    rec.portal, rec.lost_at, rec.target_pos = nil, nil, nil
 end
 
 ---@param shooter NPC
@@ -305,9 +311,16 @@ local function update_shooter(shooter, rec, now)
             end
             rec.firing = true
             rec.lost_at = nil
+            -- For the debug overlay. The crossing point's Vector is reused, as this runs on every aim pass.
+            local cross_frac = best.t / best.len
+            local cross = rec.cross or Vector()
+            cross:SetUnpacked(from.x + (seen_pos.x - from.x) * cross_frac, from.y + (seen_pos.y - from.y) * cross_frac,
+                from.z + (seen_pos.z - from.z) * cross_frac)
+            rec.portal, rec.cross, rec.from, rec.target_pos = best.portal, cross, from, best.center
             return
         end
         rec.firing = false
+        rec.portal, rec.from = nil, from
     else
         -- If the NPC can now see a target directly, drop the proxy at once, or its high priority keeps the NPC
         -- firing at the old spot. Otherwise keep firing where the target was last seen for a short while.
@@ -329,6 +342,7 @@ local function update_shooter(shooter, rec, now)
             end
         end
         rec.firing = false
+        rec.from = from
     end
 end
 
