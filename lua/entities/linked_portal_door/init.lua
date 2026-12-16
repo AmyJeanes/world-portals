@@ -109,6 +109,18 @@ local function applyTeleport( ent, portal, exit, standoff, from )
             new_pos:SetUnpacked( new_pos.x + fx * push, new_pos.y + fy * push, new_pos.z + fz * push )
         end
     end
+    if ent:IsNPC() then
+        -- One that stepped up into the portal would come out that far below the bottom of the exit's opening,
+        -- which can be inside the floor. Stand it on the bottom edge instead.
+        local e = wp.CachePortalScalars( exit )
+        local ux, uy, uz = e.WPExitUpX, e.WPExitUpY, e.WPExitUpZ
+        local height = (new_pos.x - e.WPPosX - e.WPEPOffX) * ux + (new_pos.y - e.WPPosY - e.WPEPOffY) * uy
+            + (new_pos.z - e.WPPosZ - e.WPEPOffZ) * uz
+        if height < -e.WPHalfH then
+            local lift = -e.WPHalfH - height
+            new_pos:SetUnpacked( new_pos.x + ux * lift, new_pos.y + uy * lift, new_pos.z + uz * lift )
+        end
+    end
     local new_velocity = wp.TransformPortalVector( wp.MoverVelocity( ent ), portal, exit )
     local new_angle = wp.TransformPortalAngle( ent:GetAngles(), portal, exit )
     -- NPCs only turn left or right, or a tilted portal pair would tip them over

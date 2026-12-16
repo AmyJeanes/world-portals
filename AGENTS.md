@@ -17,7 +17,7 @@ A push to `main` publishes the beta Workshop item, so `main` must always be ship
 - `sh_teleport.lua`: predicted player teleport, and bullet and trace redirection.
 - `cl_render.lua`: recursive exit-view rendering. Also client-side: `cl_screenpoly.lua`, `cl_voidsky.lua` (the sky when the exit camera is out of bounds), `cl_ghosts.lua` (the emerged half of an entity straddling a portal), `cl_renderfollow.lua`, `cl_viewcorrections.lua`.
 - `sv_collision.lua`: pass-through no-collide and contraption gathering. `sv_render.lua`: PVS and exit pairing.
-- `sv_npccombat.lua`: NPCs firing through portals, by making them aim at a proxy in the opening. `sv_npcsight.lua`: NPCs spotting targets through open portals.
+- `sv_npccombat.lua`: NPCs firing through portals, by making them aim at a proxy in the opening. `sv_npcsight.lua`: NPCs spotting targets through open portals. `sv_npclead.lua`: walking NPCs through portals.
 - `cl_debug.lua`, `cl_predictdebug.lua`, `sh_debug_npc.lua`: developer overlays behind the `worldportals_debug_*` convars.
 - `lua/mcp/`: tools the GMod-MCP-Server exposes for live testing.
 
@@ -31,7 +31,7 @@ A push to `main` publishes the beta Workshop item, so `main` must always be ship
 
 ## Consumer hooks
 
-Fired with `hook.Run`: `wp-shouldrender`, `wp-trace`, `wp-tracefilter`, `wp-shouldtp`, `wp-teleport`, `wp-allowthickportal`, `wp-shouldghost`, `wp-shouldghostdraw`, `wp-nocollide`, `wp-predraw` / `wp-postdraw`, `wp-prerender` / `wp-postrender`. Each contract is commented at its fire site. Changing a hook's arguments breaks consumers.
+Fired with `hook.Run`: `wp-shouldrender`, `wp-trace`, `wp-tracefilter`, `wp-shouldtp`, `wp-teleport`, `wp-allowthickportal`, `wp-shouldghost`, `wp-shouldghostdraw`, `wp-nocollide`, `wp-predraw` / `wp-postdraw`, `wp-prerender` / `wp-postrender`, `wp-npcleadmove`, `wp-npcopenportal`. Each contract is commented at its fire site. Changing a hook's arguments breaks consumers.
 
 ## Typing
 

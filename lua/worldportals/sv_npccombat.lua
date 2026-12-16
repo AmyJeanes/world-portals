@@ -5,8 +5,6 @@
 -- is seen through it. The NPC shoots at the proxy and the bullet carries on through the portal to the real
 -- target. An NPC that can move also walks towards the proxy like any other enemy.
 
-if not SERVER then return end
-
 ---@class wp_portalfire
 ---@field targets table<Entity, true>
 ---@field proxy Entity? the npc_bullseye, made on the first clear shot

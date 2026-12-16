@@ -3,8 +3,6 @@
 -- NPCs can't see through portals. This finds NPCs near an open portal that hate something on the other side and
 -- could shoot it through the opening, and sets them firing with wp.ArmPortalFire.
 
-if not SERVER then return end
-
 local cv_enabled = CreateConVar("worldportals_npc_sight", "1", FCVAR_ARCHIVE,
     "World Portals - let NPCs notice and fire at disliked targets seen through open portals")
 

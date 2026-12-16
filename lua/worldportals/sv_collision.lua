@@ -9,8 +9,6 @@
 -- (linked_portal_frame) keeps it funnelled through the opening. Armed from the
 -- portal's trigger Touch (event-driven, cheap).
 
-if not SERVER then return end
-
 wp.nocollide = wp.nocollide or {}   -- [ent] = { [portal] = { constraints = {}, lastPos = Vector } }
 
 -- Is ent something we should pass through the parent for this portal?
