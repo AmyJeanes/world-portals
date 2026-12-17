@@ -6,6 +6,8 @@
 
 local cv_pursuit = CreateConVar("worldportals_npc_pursuit", "1", FCVAR_ARCHIVE,
     "World Portals - let NPCs go through portals after enemies they see through them or watch go through them")
+local cv_follow = CreateConVar("worldportals_npc_follow", "1", FCVAR_ARCHIVE,
+    "World Portals - let squad followers go through portals after their player")
 
 local UPDATE_INTERVAL = 0.2
 -- A chase is forgotten this long after it was last asked for. Each sighting through the portal asks again.
@@ -21,12 +23,16 @@ local MAX_PURSUITS = 32
 local RESUME_MIN, RESUME_MAX = 0.4, 2.5
 -- When something goes through a portal, NPCs this near the portal that were after it react
 local REACT_RANGE = 3000
+-- A player's followers this near the portal go through after them
+local FOLLOW_RANGE = 2000
 -- ai_ignoreplayers doesn't change who an NPC hates, so it's checked here
 local IGNORE_PLAYERS = GetConVar("ai_ignoreplayers")
 
 ---@class wp_npc_pursuit
 ---@field target Entity
 ---@field portal linked_portal_door the target is on the other side of this
+---@field follow boolean it follows the target rather than hunting it
+---@field started_here boolean? a follower this file started, which the follow setting stops
 ---@field forget_at number RealTime it's forgotten, unless it's asked for again
 ---@field nearest number? the nearest it has got to the portal
 ---@field shot_at number? RealTime it last had a shot through the portal
@@ -81,6 +87,10 @@ end
 ---@return boolean
 local function wants(npc, rec, now)
     local target = rec.target
+    if rec.follow then
+        if rec.started_here and not cv_follow:GetBool() then return false end
+        return npc:Disposition(target) == D_LI
+    end
     if now >= rec.forget_at or target:IsFlagSet(FL_NOTARGET) then return false end
     if target:IsPlayer() and IGNORE_PLAYERS ~= nil and IGNORE_PLAYERS:GetBool() then return false end
     return npc:Disposition(target) == D_HT
@@ -149,6 +159,8 @@ local function held(npc, rec, now)
     end
     if rec.resume_at and now < rec.resume_at then return true end
     rec.resume_at = nil
+    -- A follower isn't held back to fight
+    if rec.follow then return false end
     return has_shot(npc, rec, now) or busy(npc, rec.target) or coming(npc, rec)
 end
 
@@ -175,18 +187,20 @@ local function update(npc, rec, now)
     end
     local started = not rec.leading
     rec.leading = true
-    -- One set firing at the target has the firing code's stand-in for an enemy, which is left alone
-    if armed(npc, target) then return end
+    -- A follower isn't given an enemy. One set firing at the target has the firing code's stand-in for an enemy,
+    -- which is left alone.
+    if rec.follow or armed(npc, target) then return end
     if started then npc:SetEnemy(target) end
     -- Remember the target at the portal rather than where it really is, which is somewhere else entirely. That
     -- keeps it from forgetting the target and points its own chase the same way as the walk.
     npc:UpdateEnemyMemory(target, portal:GetPos())
 end
 
--- Send `npc` through `portal` after `target`, which is on the other side. The target is someone it hates.
--- It's walked through whenever it has nothing better to do, such as shooting at the target through the portal,
--- until it gets there or can see the target without the portal. The chase is forgotten a few seconds after it
--- was last asked for, so keep calling this to keep it going. Returns false if it was refused.
+-- Send `npc` through `portal` after `target`, which is on the other side. The target is someone it hates, or
+-- someone it likes and is to follow. It's walked through whenever it has nothing better to do, such as shooting
+-- at the target through the portal, until it gets there or can see the target without the portal. A chase after
+-- an enemy is also forgotten a few seconds after it was last asked for, so keep calling this to keep one going.
+-- Returns false if it was refused.
 ---@api
 ---@param npc NPC
 ---@param target Entity
@@ -199,15 +213,18 @@ function wp.PursueThroughPortal(npc, target, portal)
         -- One at a time: what it's already after comes first
         if rec.target ~= target or rec.portal ~= portal then return false end
         rec.forget_at = RealTime() + FORGET
+        -- Asked for from outside this file now, so the follow setting no longer stops it
+        rec.started_here = nil
         return true
     end
     if count >= MAX_PURSUITS or bit.band(npc:CapabilitiesGet(), CAP_MOVE_GROUND) == 0 then return false end
-    if npc:Disposition(target) ~= D_HT or sees(npc, target) then return false end
+    local disp = npc:Disposition(target)
+    if (disp ~= D_HT and disp ~= D_LI) or sees(npc, target) then return false end
     -- wp-npcpursue(npc, target, portal): an NPC is about to start going through the portal after the target.
     -- Return false to stop it.
     if hook.Run("wp-npcpursue", npc, target, portal) == false then return false end
     local now = RealTime()
-    pursuits[npc] = { target = target, portal = portal, forget_at = now + FORGET }
+    pursuits[npc] = { target = target, portal = portal, forget_at = now + FORGET, follow = disp == D_LI }
     -- One just set firing at the target gets a moment to find its shot before it's walked anywhere
     if armed(npc, target) then pursuits[npc].shot_at = now end
     count = count + 1
@@ -222,6 +239,24 @@ function wp.StopPortalPursuit(npc)
     if rec then finish(npc, rec) end
 end
 
+-- The NPCs following `ply` around, read from the engine's squads: the built-in player squad, which only works in
+-- single player, and the squad per player that the Followers Mod addon gives its NPCs.
+---@api
+---@param ply Player
+---@return NPC[]
+function wp.PlayerFollowers(ply)
+    ---@type NPC[]
+    local out = {}
+    for _, squad in ipairs({ "player_squad", "playersquad_" .. ply:Nick() .. ply:EntIndex() }) do
+        ---@type NPC[]
+        local members = ai.GetSquadMembers(squad) or {}
+        for _, npc in ipairs(members) do
+            if IsValid(npc) then out[#out + 1] = npc end
+        end
+    end
+    return out
+end
+
 ---@param portal linked_portal_door
 ---@param ent Entity
 ---@param new_pos Vector
@@ -233,7 +268,7 @@ hook.Add("wp-teleport", "WorldPortals_NPCPursuit", function(portal, ent, new_pos
         pursuits[npc] = nil
         count = count - 1
         -- Where the target really is is right again, so its own AI takes over from here
-        if IsValid(target) then
+        if IsValid(target) and not rec.follow then
             wp.DisarmPortalFire(npc, target)
             npc:SetEnemy(target)
             npc:UpdateEnemyMemory(target, target:GetPos())
@@ -264,6 +299,19 @@ hook.Add("wp-teleport", "WorldPortals_NPCPursuit", function(portal, ent, new_pos
             npc:SetEnemy(NULL)
             npc:ClearEnemyMemory(ent)
             if chase then wp.PursueThroughPortal(npc, ent, portal) end
+        end
+    end
+    if ent:IsPlayer() and cv_follow:GetBool() then
+        ---@cast ent Player
+        for _, npc in ipairs(wp.PlayerFollowers(ent)) do
+            local pos = npc:GetPos()
+            local dist = pos:DistToSqr(ppos)
+            local near = dist < FOLLOW_RANGE * FOLLOW_RANGE and dist < pos:DistToSqr(new_pos)
+            if near and not pursuits[npc] then
+                wp.PursueThroughPortal(npc, ent, portal)
+                local follow = pursuits[npc]
+                if follow then follow.started_here = true end
+            end
         end
     end
 end)
