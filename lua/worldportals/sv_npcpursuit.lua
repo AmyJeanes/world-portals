@@ -5,7 +5,7 @@
 -- through the portal.
 
 local cv_pursuit = CreateConVar("worldportals_npc_pursuit", "1", FCVAR_ARCHIVE,
-    "World Portals - let NPCs go through portals after enemies they see through them")
+    "World Portals - let NPCs go through portals after enemies they see through them or watch go through them")
 
 local UPDATE_INTERVAL = 0.2
 -- A chase is forgotten this long after it was last asked for. Each sighting through the portal asks again.
@@ -19,6 +19,8 @@ local MAX_PURSUITS = 32
 -- Once a portal that wouldn't open does, each NPC waits a random time in this range, so a group doesn't all rush
 -- it together
 local RESUME_MIN, RESUME_MAX = 0.4, 2.5
+-- When something goes through a portal, NPCs this near the portal that were after it react
+local REACT_RANGE = 3000
 -- ai_ignoreplayers doesn't change who an NPC hates, so it's checked here
 local IGNORE_PLAYERS = GetConVar("ai_ignoreplayers")
 
@@ -222,7 +224,8 @@ end
 
 ---@param portal linked_portal_door
 ---@param ent Entity
-hook.Add("wp-teleport", "WorldPortals_NPCPursuit", function(portal, ent)
+---@param new_pos Vector
+hook.Add("wp-teleport", "WorldPortals_NPCPursuit", function(portal, ent, new_pos)
     local rec = pursuits[ent]
     if rec and portal == rec.portal then
         local npc, target = ent --[[@as NPC]], rec.target
@@ -246,6 +249,21 @@ hook.Add("wp-teleport", "WorldPortals_NPCPursuit", function(portal, ent)
             r.forget_at = RealTime() + FORGET
         elseif r.target == ent then
             finish(npc, r)
+        end
+    end
+
+    if not (ent:IsPlayer() or ent:IsNPC() or ent:IsNextBot()) then return end
+    local ppos = portal:GetPos()
+    -- NPCs that were after it would aim at its new position, which can be in any direction from here. Make them
+    -- forget it straight away, before they notice it's gone, and send them through after it. Not the ones it came
+    -- out nearer to than the portal is: to them it has only moved.
+    local chase = cv_pursuit:GetBool()
+    for _, npc in ipairs(wp.FindNPCsInRange(ppos, REACT_RANGE)) do
+        local pos = npc:GetPos()
+        if npc:GetEnemy() == ent and pos:DistToSqr(ppos) < pos:DistToSqr(new_pos) then
+            npc:SetEnemy(NULL)
+            npc:ClearEnemyMemory(ent)
+            if chase then wp.PursueThroughPortal(npc, ent, portal) end
         end
     end
 end)

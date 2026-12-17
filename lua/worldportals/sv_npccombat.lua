@@ -36,8 +36,6 @@ local PROXY_FRONT = 16
 local PROXY_MIN_AHEAD = 16
 -- A shot counts as reaching the target if it lands within the target's size plus this
 local REACH_SLACK = 24
--- NPCs this close to a portal forget an enemy that just went through it
-local TELEPORT_ENEMY_DROP_RANGE = 3000
 -- How long to keep firing at where the target was last seen, the same as HL2's floor turret
 local SUPPRESS_GRACE = 2
 -- Limits on how much aiming the server does, so a huge fight can't slow it down. Past them ArmPortalFire refuses.
@@ -364,21 +362,6 @@ hook.Add("EntityRemoved", "WorldPortals_NPCCombat", function(ent)
         if srec.targets[ent] then
             srec.targets[ent] = nil
             if next(srec.targets) == nil then teardown(shooter, srec) end
-        end
-    end
-end)
-
--- When something goes through a portal, nearby NPCs still targeting it would aim at its new position, which
--- can be in any direction from here. Make them forget it straight away, before they notice it's gone.
----@param portal linked_portal_door
----@param ent Entity
-hook.Add("wp-teleport", "WorldPortals_NPCCombat", function(portal, ent)
-    if not (IsValid(portal) and IsValid(ent)) then return end
-    if not (ent:IsPlayer() or ent:IsNPC() or ent:IsNextBot()) then return end
-    for _, npc in ipairs(wp.FindNPCsInRange(portal:GetPos(), TELEPORT_ENEMY_DROP_RANGE)) do
-        if npc:GetEnemy() == ent then
-            npc:SetEnemy(NULL)
-            npc:ClearEnemyMemory(ent)
         end
     end
 end)
