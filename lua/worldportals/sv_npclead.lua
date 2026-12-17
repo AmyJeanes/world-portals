@@ -10,7 +10,7 @@ local CROSS_RANGE = 120
 local STEP_UP = 18
 -- Aim the approach this far in front of the portal, so it arrives facing the opening
 local APPROACH_STANDOFF = 40
--- Not getting any closer for this long: stop steering and leave it to its own AI
+-- Not getting any closer for this long: stop walking it and leave it to its own AI
 local APPROACH_STALL = 3
 -- While stalled, try again this often in case the way has cleared
 local APPROACH_RETRY = 6
@@ -203,6 +203,17 @@ end
 ---@param now number
 local function approach(npc, lead, pos, ppos, fwd, dist, now)
     lead.crossing = nil
+    local standoff = ppos + fwd * APPROACH_STANDOFF
+    standoff = floor_at(standoff) or standoff
+    -- wp-npcleadmove(npc, portal, pos): return true to move the NPC to pos yourself, for somewhere this can't
+    -- route on its own. Repeated while it's on the way; pos is nil once your help is no longer needed.
+    if hook.Run("wp-npcleadmove", npc, lead.portal, standoff) then
+        lead.steered = true
+        -- Its way there may not head straight for the portal, so whether it's stalled is left to whoever moves it
+        lead.approach_best, lead.approach_progress = nil, nil
+        return
+    end
+    release(npc, lead)
     local best, progress = lead.approach_best, lead.approach_progress
     if not best or not progress or dist < best - 8 then
         progress = now
@@ -210,19 +221,9 @@ local function approach(npc, lead, pos, ppos, fwd, dist, now)
     end
     if now - progress > APPROACH_STALL then
         -- Stalled: leave it be, but forget the stall now and then so a way that has opened up gets tried
-        release(npc, lead)
         if now - progress > APPROACH_RETRY then lead.approach_best, lead.approach_progress = nil, nil end
         return
     end
-    local standoff = ppos + fwd * APPROACH_STANDOFF
-    standoff = floor_at(standoff) or standoff
-    -- wp-npcleadmove(npc, portal, pos): return true to move the NPC to pos yourself, for somewhere this can't
-    -- route on its own. Repeated while it's on the way; pos is nil once your help is no longer needed.
-    if hook.Run("wp-npcleadmove", npc, lead.portal, standoff) then
-        lead.steered = true
-        return
-    end
-    release(npc, lead)
     -- Only pick a new leg once the last one is done, so a route in progress isn't restarted
     if going(npc) then return end
     local leg = next_leg(npc, pos, standoff)
