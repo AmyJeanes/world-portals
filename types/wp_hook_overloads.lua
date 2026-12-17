@@ -7,6 +7,9 @@
 ---@param func function
 ---@overload fun(eventName: "wp-allowthickportal", identifier: any, func: fun(arg1: linked_portal_door, exitPortal: linked_portal_door, ...))
 ---@overload fun(eventName: "wp-nocollide", identifier: any, func: fun(portal: linked_portal_door, ent: Entity, ...))
+---@overload fun(eventName: "wp-npcleadmove", identifier: any, func: fun(npc: NPC, arg2: linked_portal_door, standoff: Vector, ...))
+---@overload fun(eventName: "wp-npcopenportal", identifier: any, func: fun(arg1: linked_portal_door, npc: NPC, ...))
+---@overload fun(eventName: "wp-npcpursue", identifier: any, func: fun(npc: NPC, target: Entity, portal: linked_portal_door, ...))
 ---@overload fun(eventName: "wp-postdraw", identifier: any, func: fun(arg1: linked_portal_door, exitPortal: NULL|linked_portal_door, ...))
 ---@overload fun(eventName: "wp-postrender", identifier: any, func: fun(portal: linked_portal_door, exitPortal: linked_portal_door, plyOrigin: Vector, depth: number, ...))
 ---@overload fun(eventName: "wp-predraw", identifier: any, func: fun(arg1: linked_portal_door, exitPortal: NULL|linked_portal_door, ...))
