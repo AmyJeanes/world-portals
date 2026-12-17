@@ -23,7 +23,7 @@ if SERVER then
 
     -- How strongly to draw a shot: 1 while firing, falling to 0 while the NPC keeps firing at the last-seen spot
     ---@param rec wp_portalfire
-    ---@param now number RealTime
+    ---@param now number CurTime
     ---@return number
     local function shot_fade(rec, now)
         if rec.firing then return 1 end
@@ -33,9 +33,11 @@ if SERVER then
 
     hook.Add("Think", "WorldPortals_NPCDebugSend", function()
         if next(watchers) == nil then return end
-        local now = RealTime()
-        if now < send_next then return end
-        send_next = now + SEND_INTERVAL
+        -- The wall clock: this paces what goes down the net channel, which doesn't speed up or slow down with the game
+        local wall = RealTime()
+        if wall < send_next then return end
+        send_next = wall + SEND_INTERVAL
+        local now = CurTime()
 
         ---@type Player[]
         local recipients = {}
@@ -105,13 +107,13 @@ net.Receive("WorldPortals_NPCDebugState", function()
         end
     end
     rows = out
-    rows_at = RealTime()
+    rows_at = CurTime()
 end)
 
 hook.Add("PostDrawTranslucentRenderables", "WorldPortals_NPCDebug", function(_, bSkybox)
     if bSkybox or not cv_enabled:GetBool() then return end
     -- The server has stopped sending
-    if RealTime() - rows_at > 1 then return end
+    if CurTime() - rows_at > 1 then return end
     for _, r in ipairs(rows) do
         local cross, exit, target, fade = r.cross, r.exit, r.target, r.fade or 0
         if not (cross and exit and target) then

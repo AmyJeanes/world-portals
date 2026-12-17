@@ -331,6 +331,7 @@ end
 -- cl_ghosts can ghost them. Geometric rather than off ENT:Touch: a frozen contraption's members
 -- are asleep so Touch never fires, and off Touch the ghost flaps as they wake and sleep.
 -- One range query per portal is the cost here; 10Hz stays well inside the client's 0.3s mark grace.
+-- That grace is counted on the wall clock, as it's a matter of what gets drawn, so this is too.
 local GROUP_SCAN_INTERVAL = 0.1
 local nextGroupScan = 0
 hook.Add("Think", "WorldPortals_CrossingScan", function()

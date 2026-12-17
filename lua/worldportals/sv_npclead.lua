@@ -43,15 +43,15 @@ local OPEN_SLACK = 1
 ---@field steered boolean? another addon is moving it, through wp-npcleadmove
 ---@field ordered boolean? this file has given it a walk order
 ---@field approach_best number? the nearest it has got to the portal on the way there
----@field approach_progress number? RealTime it last got nearer
+---@field approach_progress number? CurTime it last got nearer
 ---@field arrived boolean? it has got to the front of the portal, and stayed close since
 ---@field crossing boolean? walking across the portal
 ---@field cross_best number? the nearest it has got to the portal while walking across
----@field cross_progress number? RealTime it last got nearer while walking across
----@field last_cross number? RealTime the walk across was last given
----@field give_up_at number? RealTime to stop asking for a shut portal to be opened
----@field next_ask number? RealTime to ask for it to be opened again
----@field opening_until number? RealTime a portal that's being opened should be open by
+---@field cross_progress number? CurTime it last got nearer while walking across
+---@field last_cross number? CurTime the walk across was last given
+---@field give_up_at number? CurTime to stop asking for a shut portal to be opened
+---@field next_ask number? CurTime to ask for it to be opened again
+---@field opening_until number? CurTime a portal that's being opened should be open by
 
 ---@type table<NPC, wp_npc_lead>
 local leads = {}
@@ -401,7 +401,7 @@ end
 hook.Add("wp-shouldtp", "WorldPortals_NPCLead", function(portal, ent)
     local r = no_reentry[ent]
     if not r then return end
-    if RealTime() >= r.expires then
+    if CurTime() >= r.expires then
         no_reentry[ent] = nil
         return
     end
@@ -425,7 +425,7 @@ hook.Add("wp-teleport", "WorldPortals_NPCLead", function(portal, ent)
     npc:SetMoveVelocity(vector_origin)
     local exit = portal:GetExit()
     if IsValid(exit) then
-        no_reentry[npc] = { portal = exit --[[@as linked_portal_door]], expires = RealTime() + REENTRY_GRACE }
+        no_reentry[npc] = { portal = exit --[[@as linked_portal_door]], expires = CurTime() + REENTRY_GRACE }
     end
 end)
 
@@ -437,7 +437,7 @@ local batch = {}
 local next_update = 0
 hook.Add("Think", "WorldPortals_NPCLead", function()
     if next(leads) == nil and next(blocked) == nil then return end
-    local now = RealTime()
+    local now = CurTime()
     if now < next_update then return end
     next_update = now + UPDATE_INTERVAL
     -- A blocked portal is tried again once it will take the NPC that gave up on it. If that NPC is gone, the

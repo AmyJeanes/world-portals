@@ -13,9 +13,9 @@
 ---@field cross Vector? debug overlay: where the shot crosses that portal
 ---@field target_pos Vector? debug overlay: where the target was last seen
 ---@field from Vector? debug overlay: where the gun was on the last aim pass
----@field lost_at number? RealTime the clear shot was lost
----@field next_update number? RealTime of the next aim pass
----@field blocked table<linked_portal_door, table<Entity, number>>? portal -> target -> RealTime it traced blocked
+---@field lost_at number? CurTime the clear shot was lost
+---@field next_update number? CurTime of the next aim pass
+---@field blocked table<linked_portal_door, table<Entity, number>>? portal -> target -> CurTime it traced blocked
 
 ---@class wp
 ---@field portalfire table<NPC, wp_portalfire>
@@ -205,7 +205,7 @@ local AIM = Vector()
 
 ---@param shooter NPC
 ---@param rec wp_portalfire
----@param now number RealTime
+---@param now number CurTime
 local function update_shooter(shooter, rec, now)
     -- An NPC that picked the real target as its enemy without seeing it directly aims at the target's real
     -- position, which is wrong through a portal, and never switches to the proxy. Make it forget the target.
@@ -331,8 +331,8 @@ local function update_shooter(shooter, rec, now)
             if direct then
                 drop_proxy(shooter, rec)
             else
-                rec.lost_at = rec.lost_at or RealTime()
-                if RealTime() - rec.lost_at >= SUPPRESS_GRACE then
+                rec.lost_at = rec.lost_at or CurTime()
+                if CurTime() - rec.lost_at >= SUPPRESS_GRACE then
                     drop_proxy(shooter, rec)
                 end
             end
@@ -344,7 +344,7 @@ end
 
 hook.Add("Think", "WorldPortals_NPCCombat", function()
     if next(wp.portalfire) == nil then return end
-    local now = RealTime()
+    local now = CurTime()
     for shooter, rec in pairs(wp.portalfire) do
         if not IsValid(shooter) then
             teardown(shooter, rec)
@@ -392,7 +392,7 @@ function wp.ArmPortalFire(shooter, target)
     local rec = wp.portalfire[shooter]
     if not rec then
         -- Spread shooters' aim passes out so they don't all land on the same frame
-        rec = { targets = {}, firing = false, next_update = RealTime() + math.Rand(0, UPDATE_INTERVAL) }
+        rec = { targets = {}, firing = false, next_update = CurTime() + math.Rand(0, UPDATE_INTERVAL) }
         wp.portalfire[shooter] = rec
         wp.portalfire_count = wp.portalfire_count + 1
     end

@@ -33,11 +33,11 @@ local IGNORE_PLAYERS = GetConVar("ai_ignoreplayers")
 ---@field portal linked_portal_door the target is on the other side of this
 ---@field follow boolean it follows the target rather than hunting it
 ---@field started_here boolean? a follower this file started, which the follow setting stops
----@field forget_at number RealTime it's forgotten, unless it's asked for again
+---@field forget_at number CurTime it's forgotten, unless it's asked for again
 ---@field nearest number? the nearest it has got to the portal
----@field shot_at number? RealTime it last had a shot through the portal
+---@field shot_at number? CurTime it last had a shot through the portal
 ---@field blocked boolean? the portal wouldn't open when last looked at
----@field resume_at number? RealTime it can be walked again, once a portal that wouldn't open has
+---@field resume_at number? CurTime it can be walked again, once a portal that wouldn't open has
 ---@field leading boolean? this file has it being led
 
 ---@type table<NPC, wp_npc_pursuit>
@@ -212,7 +212,7 @@ function wp.PursueThroughPortal(npc, target, portal)
     if rec then
         -- One at a time: what it's already after comes first
         if rec.target ~= target or rec.portal ~= portal then return false end
-        rec.forget_at = RealTime() + FORGET
+        rec.forget_at = CurTime() + FORGET
         -- Asked for from outside this file now, so the follow setting no longer stops it
         rec.started_here = nil
         return true
@@ -223,7 +223,7 @@ function wp.PursueThroughPortal(npc, target, portal)
     -- wp-npcpursue(npc, target, portal): an NPC is about to start going through the portal after the target.
     -- Return false to stop it.
     if hook.Run("wp-npcpursue", npc, target, portal) == false then return false end
-    local now = RealTime()
+    local now = CurTime()
     pursuits[npc] = { target = target, portal = portal, forget_at = now + FORGET, follow = disp == D_LI }
     -- One just set firing at the target gets a moment to find its shot before it's walked anywhere
     if armed(npc, target) then pursuits[npc].shot_at = now end
@@ -281,7 +281,7 @@ hook.Add("wp-teleport", "WorldPortals_NPCPursuit", function(portal, ent, new_pos
     -- come back or gone on somewhere else.
     for npc, r in pairs(pursuits) do
         if r.target == ent and portal == r.portal then
-            r.forget_at = RealTime() + FORGET
+            r.forget_at = CurTime() + FORGET
         elseif r.target == ent then
             finish(npc, r)
         end
@@ -324,7 +324,7 @@ local batch = {}
 local next_update = 0
 hook.Add("Think", "WorldPortals_NPCPursuit", function()
     if count == 0 then return end
-    local now = RealTime()
+    local now = CurTime()
     if now < next_update then return end
     next_update = now + UPDATE_INTERVAL
     local n = 0

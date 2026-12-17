@@ -72,7 +72,7 @@ end
 ---@param exit linked_portal_door
 ---@param targets Entity[]
 ---@param centers Vector[] the centre of each target
----@param now number RealTime
+---@param now number CurTime
 ---@param chase boolean whether NPCs that walk are sent through
 local function look(npc, portal, exit, targets, centers, now, chase)
     local eye = npc:EyePos()
@@ -109,7 +109,7 @@ local function look(npc, portal, exit, targets, centers, now, chase)
 end
 
 local function scan()
-    local now = RealTime()
+    local now = CurTime()
     cv_pursuit = cv_pursuit or GetConVar("worldportals_npc_pursuit")
     local chase = cv_pursuit ~= nil and cv_pursuit:GetBool()
 
@@ -180,7 +180,7 @@ hook.Add("Think", "WorldPortals_NPCSight", function()
         for shooter in pairs(blocked) do blocked[shooter] = nil end
         return
     end
-    local now = RealTime()
+    local now = CurTime()
     if now < scan_next then return end
     scan_next = now + SCAN_INTERVAL
     scan()
