@@ -1,7 +1,7 @@
 -- NPC debug
 
--- Draws each armed NPC's shot through its portal (worldportals_debug_npc), or a grey marker on one with no shot.
--- The server sends the shots to the admins who have it on, and the client draws them.
+-- A developer overlay (worldportals_debug_npc). It draws the shot each NPC has through a portal, or a grey marker
+-- on one that's trying to shoot through a portal and has no shot. Admin only.
 
 if SERVER then
     util.AddNetworkString("WorldPortals_NPCDebug")

@@ -1,7 +1,7 @@
 -- NPC sight
 
--- NPCs can't see through portals. This finds NPCs near an open portal that hate something on the other side and
--- could shoot it through the opening, and sets them firing with wp.ArmPortalFire.
+-- NPCs can't see through portals. This looks through open portals for them, and when one sees something it
+-- hates on the other side, it starts shooting at it through the portal or comes through after it.
 
 local cv_enabled = CreateConVar("worldportals_npc_sight", "1", FCVAR_ARCHIVE,
     "World Portals - let NPCs notice and fire at disliked targets seen through open portals")
@@ -22,6 +22,9 @@ local REACH_SLACK = 24
 local SIGHT_MASK = MASK_BLOCKLOS_AND_NPCS
 -- ai_ignoreplayers doesn't change who an NPC hates, so it's checked here
 local IGNORE_PLAYERS = GetConVar("ai_ignoreplayers")
+-- Made in sv_npcpursuit.lua, and looked up on the first scan so it doesn't matter which file loads first
+---@type ConVar?
+local cv_pursuit
 
 -- NPC -> target -> when it was last seen through a portal. Only pairs started here are stopped here.
 ---@type table<NPC, table<Entity, number>>
@@ -56,16 +59,25 @@ local function can_fire(npc)
     return bit.band(caps, CAP_WEAPON_RANGE_ATTACK1) ~= 0 or bit.band(caps, MOVE_CAPS) == 0
 end
 
--- Sets `npc` firing at each of `targets` it can see through `portal`
+-- Whether the NPC could walk through a portal after something
+---@param npc NPC
+---@return boolean
+local function can_walk(npc)
+    return bit.band(npc:CapabilitiesGet(), CAP_MOVE_GROUND) ~= 0
+end
+
+-- Sets `npc` going for each of `targets` it can see through `portal`: firing if it shoots, coming through if it walks
 ---@param npc NPC
 ---@param portal linked_portal_door
 ---@param exit linked_portal_door
 ---@param targets Entity[]
 ---@param centers Vector[] the centre of each target
 ---@param now number RealTime
-local function look(npc, portal, exit, targets, centers, now)
+---@param chase boolean whether NPCs that walk are sent through
+local function look(npc, portal, exit, targets, centers, now, chase)
     local eye = npc:EyePos()
     local range = wp.PortalFireRange(npc)
+    local fires, chases = can_fire(npc), chase and can_walk(npc)
     local s, b = seen[npc], blocked[npc]
     for i, target in ipairs(targets) do
         local seen_at, blocked_at = s and s[target], b and b[target]
@@ -76,15 +88,21 @@ local function look(npc, portal, exit, targets, centers, now)
         -- Only hated targets count: an NPC runs from one it fears
         if target ~= npc and not seen_recently and not still_blocked
             and wp.PortalShotLine(portal, exit, eye, centers[i], range, SEEN_POS)
-            and npc:Disposition(target) == D_HT and wp.CanArmPortalFire(npc, target) then
-            local reach = target:BoundingRadius() + REACH_SLACK
-            if not wp.PortalShotReaches(portal, npc, eye, SEEN_POS, centers[i], reach, SIGHT_MASK) then
-                if not b then b = {}; blocked[npc] = b end
-                b[target] = now
-            elseif wp.ArmPortalFire(npc, target) then
-                if not s then s = {}; seen[npc] = s end
-                s[target] = now
-                if b then b[target] = nil end
+            and npc:Disposition(target) == D_HT then
+            -- A shooter over ArmPortalFire's limits isn't armed, but can still come through
+            local arm = fires and wp.CanArmPortalFire(npc, target)
+            if arm or chases then
+                local reach = target:BoundingRadius() + REACH_SLACK
+                if not wp.PortalShotReaches(portal, npc, eye, SEEN_POS, centers[i], reach, SIGHT_MASK) then
+                    if not b then b = {}; blocked[npc] = b end
+                    b[target] = now
+                else
+                    if arm then wp.ArmPortalFire(npc, target) end
+                    if chases then wp.PursueThroughPortal(npc, target, portal) end
+                    if not s then s = {}; seen[npc] = s end
+                    s[target] = now
+                    if b then b[target] = nil end
+                end
             end
         end
     end
@@ -92,6 +110,8 @@ end
 
 local function scan()
     local now = RealTime()
+    cv_pursuit = cv_pursuit or GetConVar("worldportals_npc_pursuit")
+    local chase = cv_pursuit ~= nil and cv_pursuit:GetBool()
 
     -- Gathered once a scan, and only if a portal has an NPC nearby
     ---@type Player[]?
@@ -101,11 +121,11 @@ local function scan()
         local exit = portal.GetExit and portal:GetExit()
         if IsValid(portal) and IsValid(exit) and portal:GetOpen() and portal:GetEnableTeleport() then
             ---@type NPC[]
-            local shooters = {}
+            local lookers = {}
             for _, npc in ipairs(wp.FindNPCsInRange(portal:GetPos(), SIGHT_MAX_RANGE)) do
-                if can_fire(npc) then shooters[#shooters + 1] = npc end
+                if can_fire(npc) or (chase and can_walk(npc)) then lookers[#lookers + 1] = npc end
             end
-            if #shooters > 0 then
+            if #lookers > 0 then
                 if not players then
                     ---@type Player[]
                     local list = {}
@@ -124,7 +144,7 @@ local function scan()
                 local centers = {}
                 for i, target in ipairs(targets) do centers[i] = target:WorldSpaceCenter() end
 
-                for _, npc in ipairs(shooters) do look(npc, portal, exit, targets, centers, now) end
+                for _, npc in ipairs(lookers) do look(npc, portal, exit, targets, centers, now, chase) end
             end
         end
     end

@@ -1,9 +1,7 @@
 -- NPC lead
 
--- The engine's routes have no links through a portal, so an NPC can't head for somewhere on the other side by
--- itself. wp.LeadThroughPortal takes it there: its own route up to the front of the portal, then a short forced
--- walk into the opening, where the portal's touch teleports it. This only does the walking. It doesn't decide
--- who goes through, or why.
+-- NPCs can't find their own way through a portal. This walks one through: up to the front of the portal, then
+-- across it. It only does the walking. It doesn't decide who goes through, or why.
 
 local UPDATE_INTERVAL = 0.2
 -- Close enough to the portal to start walking across

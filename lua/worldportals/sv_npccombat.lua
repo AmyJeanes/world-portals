@@ -1,9 +1,9 @@
 -- NPC combat
 
--- Lets NPCs shoot through portals. NPCs can't see through portals, so each shooter is given an invisible
--- stand-in enemy (an npc_bullseye, "the proxy") just in front of the portal, lined up with where the target
--- is seen through it. The NPC shoots at the proxy and the bullet carries on through the portal to the real
--- target. An NPC that can move also walks towards the proxy like any other enemy.
+-- Lets NPCs shoot through portals. They can't see through one, so each shooter is given an invisible stand-in
+-- enemy ("the proxy") just in front of the portal, in line with its real target. It shoots at the proxy, and
+-- the bullet carries on through the portal. One that can move also walks towards the proxy, as it would
+-- towards any enemy.
 
 ---@class wp_portalfire
 ---@field targets table<Entity, true>
