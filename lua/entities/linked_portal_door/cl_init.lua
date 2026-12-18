@@ -222,3 +222,14 @@ net.Receive("WorldPortals_Teleport", function()
         hook.Run("wp-teleport", portal, ent, new_pos, new_angle)
     end
 end)
+
+net.Receive("WorldPortals_TeleportGroup", function()
+    local portal = net.ReadEntity() --[[@as linked_portal_door]]
+    ---@type Entity[]
+    local moved = {}
+    for _ = 1, net.ReadUInt(16) do
+        local ent = net.ReadEntity()
+        if IsValid(ent) then moved[#moved + 1] = ent end
+    end
+    if IsValid(portal) and #moved > 0 then hook.Run("wp-teleportgroup", portal, moved) end
+end)

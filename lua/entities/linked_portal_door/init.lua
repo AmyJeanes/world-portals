@@ -9,6 +9,7 @@ AccessorFunc( ENT, "partnername", "PartnerName", FORCE_STRING )
 util.AddNetworkString("WorldPortals_VRMod_SetAngle")
 util.AddNetworkString("WorldPortals_Teleport")
 util.AddNetworkString("WorldPortals_CrossingGroup")
+util.AddNetworkString("WorldPortals_TeleportGroup")
 
 local cvTpFraction = CreateConVar("worldportals_teleport_fraction", "0.9", FCVAR_ARCHIVE, "Fraction (0-1) of a prop's depth that must pass through a portal before it teleports: 0 = leading edge, 0.5 = centre, 1 = fully through", 0, 1)
 
@@ -186,6 +187,20 @@ local function applyTeleport( ent, portal, exit, standoff, from )
     net.Broadcast()
 end
 
+-- wp-teleportgroup(portal, moved) fires once a teleport has moved everything in it: a whole rigid group, or a
+-- single entity. wp-teleport has already fired for each one, and a client gets it after their teleports, so
+-- they have all moved there too. Not fired for players.
+---@param portal linked_portal_door
+---@param moved Entity[]
+local function announceTeleport( portal, moved )
+    hook.Run("wp-teleportgroup", portal, moved)
+    net.Start("WorldPortals_TeleportGroup")
+        net.WriteEntity(portal)
+        net.WriteUInt(#moved, 16)
+        for _, m in ipairs( moved ) do net.WriteEntity(m) end
+    net.Broadcast()
+end
+
 -- Far enough out to clear the edge of the exit's doorway
 local WALK_THROUGH_STANDOFF = 16
 
@@ -204,6 +219,7 @@ function ENT:TeleportEntityThrough( ent )
     local hw = self:GetWidth() * 0.5
     l.y = math.Clamp( l.y, -hw, hw )
     applyTeleport( ent, self, exit, WALK_THROUGH_STANDOFF, self:LocalToWorld( l ) )
+    announceTeleport( self, { ent } )
     return true
 end
 
@@ -412,6 +428,7 @@ function ENT:Touch( ent )
         if ent.wpApproached[self] and inFace( self, center )
             and center_dist <= half_depth * (1 - 2 * frac) then
             applyTeleport( ent, self, exit )
+            announceTeleport( self, { ent } )
         end
         return
     end
@@ -432,6 +449,7 @@ function ENT:Touch( ent )
         m.wpGroupTpAt = CurTime()
         m.wpGroupTpExit = exit
     end
+    announceTeleport( self, group )
 end
 
 -- Restore parent collision when the prop leaves the doorway without teleporting
