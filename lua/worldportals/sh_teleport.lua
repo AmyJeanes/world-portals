@@ -465,22 +465,42 @@ function WorldPortals_TraceLine(data)
             
             local hookFilter = hook.Run("wp-tracefilter", portalEnt)
             local newFilter = data.filter
+            -- whitelist only applies to a table filter, so only then is it passed on
+            local whitelist = data.whitelist and type(newFilter) == "table" or false
             if IsValid(hookFilter) then
                 if newFilter == nil then
                     newFilter = hookFilter
                 elseif type(newFilter) == "table" then
                     newFilter = {unpack(newFilter)}
-                    table.insert(newFilter, hookFilter)
-                elseif type(newFilter) ~= "function" then
+                    if whitelist then
+                        -- A whitelist lists what may be hit, so the door is taken out of it instead
+                        table.RemoveByValue(newFilter, hookFilter)
+                    else
+                        table.insert(newFilter, hookFilter)
+                    end
+                elseif type(newFilter) == "function" then
+                    local callerFilter = newFilter
+                    ---@param ent Entity
+                    ---@return boolean
+                    newFilter = function(ent)
+                        if ent == hookFilter then return false end
+                        return callerFilter(ent)
+                    end
+                else
                     newFilter = {newFilter, hookFilter}
                 end
             end
 
+            -- Everything the caller asked of the trace holds past the portal too
             local tr = util.RealTraceLine({
                 start = startPos,
                 endpos = endPos,
                 mask = data.mask,
                 filter = newFilter,
+                whitelist = whitelist,
+                ignoreworld = data.ignoreworld,
+                collisiongroup = data.collisiongroup,
+                hitclientonly = data.hitclientonly,
             })
             -- Report the StartPos the caller asked for, not the exit-side start
             -- (else e.g. the camera tool spawns inside the portal). HitPos/Normal
@@ -488,6 +508,13 @@ function WorldPortals_TraceLine(data)
             tr.StartPos = trace.StartPos
             -- Mark the trace as having crossed a portal, so consumers can detect it
             tr.WorldPortal = portalEnt
+            -- A caller that passed output reads the result there, which still holds the pre-portal trace
+            local output = data.output
+            if output then
+                table.Empty(output)
+                table.Merge(output, tr)
+                return output
+            end
             return tr
         end
     end
